@@ -41,8 +41,16 @@ UNIVERSAL=0 KIROCREW_MANAGED_INSTALL_MARKER=/tmp/kc-custom-marker.json make desk
 APP="$ROOT/website/electron/dist/mac-arm64/KiroCrew.app"
 [ -d "$APP" ] || { echo "no app at $APP" >&2; exit 1; }
 
+# Without Developer ID credentials electron-builder leaves the bundle only
+# linker-signed (Identifier=Electron, no sealed resources), which fails
+# codesign --verify. Seal it ad hoc under the app's own bundle id.
+codesign --force --deep --sign - --identifier com.amazon.kiro.crew "$APP"
+codesign --verify --deep --strict "$APP" || { echo "FAIL: codesign --verify" >&2; exit 1; }
+
 # Tests 2 (spec): signature, marker entry, versions.
-codesign -dv "$APP" 2>&1 | grep -q 'Signature=adhoc' || { echo "FAIL: not ad-hoc signed" >&2; exit 1; }
+SIG="$(codesign -dv "$APP" 2>&1 || true)"
+case "$SIG" in *Signature=adhoc*) ;; *) echo "FAIL: not ad-hoc signed" >&2; exit 1 ;; esac
+case "$SIG" in *Identifier=com.amazon.kiro.crew*) ;; *) echo "FAIL: identifier" >&2; exit 1 ;; esac
 TMPX="$(mktemp -d)"
 ( cd "$TMPX" && npx --yes @electron/asar extract-file "$APP/Contents/Resources/app.asar" EXTERNALLY-MANAGED )
 cmp -s "$TMPX/EXTERNALLY-MANAGED" /tmp/kc-custom-marker.json || { echo "FAIL: baked marker differs" >&2; exit 1; }
@@ -54,4 +62,4 @@ BV="$(cat "$APP"/Contents/Resources/backend-dist/kirocrew-backend/lib/python3*/s
 
 echo "OK: $APP"
 echo "version $SV / $BV"
-shasum -a 256 "$ROOT"/website/electron/dist/KiroCrew-*-arm64.dmg 2>/dev/null || true
+echo "(the DMG and zip in dist/ hold the unsealed copy; install from $APP)"
