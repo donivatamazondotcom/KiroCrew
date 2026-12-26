@@ -79,6 +79,7 @@ ordinary fuzzy search. `website/src/test/FilePickerMenu.specs.test.tsx` pins it.
 | `project` | no | An existing, non-sensitive directory after `expanduser` and `realpath` canonicalization. It takes precedence over `workspace`; `api_file_search` enforces the root check and `test_project_scoping` pins its scope. |
 | `workspace` | no | Workspace name resolved through `workspace_dir_for` only when `project` is absent. A workspace whose directory does not exist is 404 `{"results": [], "error": "Workspace directory not found", "code": "workspace_not_found"}` rather than a fall-through to the fallback roots, which would return another directory's files. |
 | `kinds` | no | `all` (default), `files`, or `dirs`. Unrecognized values fall back to `all`. |
+| `extra_roots` | no | `1` adds the project's `files.picker_extra_roots` folders (see Extra roots below). Only the composer's `@` picker sends it (`dashboardPickerSource`); the folder panel, the file rail and `ChatEmbed`'s source do not. Ignored unless `project` resolved to a directory. |
 | `limit` | no | Result page size. `api_file_search` normalizes it to a positive server ceiling; invalid input uses the default. The ceiling is load-bearing because candidate collection scales with the requested page size; `test_limit_clamped_at_server_ceiling`, `test_limit_non_integer_falls_back_to_default`, and `test_limit_negative_or_zero_clamped_to_floor` pin the contract. |
 
 The route is owner-only: `require_owner_dashboard_request` runs first and refuses
@@ -481,6 +482,33 @@ and its token is by construction present in the text. A message containing a
 folder reference renders its text as inline spans, so block markdown in it
 shows literally — the same trade-off inline file mentions make.
 
+### Extra roots
+
+`files.picker_extra_roots` maps a project folder to up to two other folders (a notes
+vault, for example) whose names the `@` picker also offers in that project's chats
+(`src/kiro_crew/dashboard/picker_extra_roots.py`). With `extra_roots=1`:
+
+- The map is read through `load_memo.memoized`, off the loop. `derive_extra_roots`
+  expands `~`, drops a relative path and every folder past the second, each with one
+  warning per process. The config keeps the map as written (`FilesConfig.from_raw`).
+- The entry is matched by spelling only (`match_project`, against the raw and the
+  resolved `project`), so no other project's key is touched on disk.
+- Each folder is resolved by its own probe, untracked (`stall_path=""`) so a stalled
+  folder never counts toward the project mount's wedge guard, bounded at
+  `RESOLVE_BOUND_SECS` (250 ms), and single-flight per folder (`_INFLIGHT` tokens):
+  a stalled folder holds at most one probe worker and is skipped until it answers.
+- A folder that is missing, sensitive, the project or inside or around it is dropped
+  with one warning and no SEL record.
+- Extra folders are served from a ready index only (`FileIndexRegistry.ensure_canonical`),
+  never walked. A folder whose index is building, unusable or over
+  `EXTRA_ROOT_MAX_ENTRIES` (20,000; each keystroke scans every extra entry) adds
+  nothing; an over-cap folder is not re-ensured until the config changes.
+- Its hits merge with the project's under `result_sort_key`, the order
+  `FileIndex.search` uses, and rows keep absolute paths, so the picker inserts
+  `@/abs/path` and stages it as the folder panel's Add to chat does. The agent reads
+  it with its own permissions; Crew grants no read.
+- `root` stays the project. The SEL record adds `extra_roots=<used>/<configured>`.
+
 ## Key Files
 
 | File | Role |
@@ -492,7 +520,8 @@ shows literally — the same trade-off inline file mentions make.
 | `src/kiro_crew/dashboard/file_api/grep.py` | `api_file_grep` endpoint; rg argv + stdin pattern channel, python fallback, document pass |
 | `website/src/pages/chat/FileBrowserRail.tsx` | Files tab: Name/Content toggle, result rows, status row |
 | `website/src/api/fileGrep.ts` | `/api/file-grep` client and result types |
-| `src/kiro_crew/dashboard/file_index.py` | `FileIndex`, `FileIndexRegistry` |
+| `src/kiro_crew/dashboard/file_index.py` | `FileIndex`, `FileIndexRegistry`, `result_sort_key` |
+| `src/kiro_crew/dashboard/picker_extra_roots.py` | The `@` picker's `files.picker_extra_roots` folders: map read, bounded single-flight resolve, ready-index lookup |
 | `website/src/components/FilePickerMenu.tsx` | Picker UI, `kind` propagation, trailing-slash insertion, `pathMode`, `pathTail` (rows show their root-relative folder cut from the start, so same-named results stay distinguishable in a narrow menu; `ChatEmbed` and a split pane's composer opt in), and, without `pathTail` (the main chat), same-name path disambiguation (`disambiguatedPaths`, over `buildFileLabels`) |
 | `website/src/components/composerTokens.ts` | Caret-relative `@` / `$` / `./` token matchers and the shared token replace |
 | `website/src/components/ChatInput.tsx` | Composer wiring: mounts the trigger pickers and the preview strip |
@@ -519,6 +548,7 @@ shows literally — the same trade-off inline file mentions make.
 | File | Coverage |
 |---|---|
 | `test/test_file_search.py` | Endpoint behaviour, scoring, exclusions |
+| `test/test_file_search_extra_roots.py` | `extra_roots=1`: merged rows, unconfigured and unflagged requests unchanged, dropped folders, stalled and cancelled probes, the entry cap, the config kept as written |
 | `test/test_dashboard_files_composition_contract.py` | The `files.py` facade's surface and patch reach over the `file_api` owners, and the guards that read them |
 | `test/test_path_complete.py` | Directory listing, prefix + dot-entry rules, cap, the containment refusals (`../` escape, absolute `dir`, symlink out, an entry pointing out), the re-entering `../` run, and the swap-after-validation race |
 | `website/src/test/ChatInput.refactor.pickers.test.tsx` | The same `@` / `$` / `./` / `/` trigger decision from the textarea and from the Lexical change callback, and the caret each publishes |

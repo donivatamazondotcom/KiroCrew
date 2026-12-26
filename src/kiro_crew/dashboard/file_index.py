@@ -124,6 +124,19 @@ _RUNNING_WALKS_LOCK = threading.Lock()
 _Entry = tuple[str, str, str, int, int, str]
 
 
+def result_sort_key(now: float):
+    """The order of name-search hits: score, then files before dirs, then shorter
+    name, then newer. Shared by :meth:`FileIndex.search` and the picker's merge of
+    extra-root hits (``dashboard/picker_extra_roots.py``), so a merged list ranks
+    exactly as one index would. Files rank above dirs on an otherwise equal score so
+    directory entries never crowd out the file the user is most likely after."""
+
+    def key(r: dict) -> tuple:
+        return (-r["_score"], r["kind"] == "dir", len(r["name"]), now - r["mtime"])
+
+    return key
+
+
 class FileIndex:
     """In-memory file index for a single project root.
 
@@ -260,12 +273,7 @@ class FileIndex:
                 "path": fpath, "name": fname, "kind": kind,
                 "size": size, "mtime": mtime, "_score": sc,
             })
-        now = time.time()
-        # Files rank above dirs on an otherwise equal score so directory
-        # entries never crowd out the file the user is most likely after.
-        hits.sort(key=lambda r: (
-            -r["_score"], r["kind"] == "dir", len(r["name"]), now - r["mtime"],
-        ))
+        hits.sort(key=result_sort_key(time.time()))
         return hits[:max_results]
 
     async def _rebuild(self) -> None:
@@ -460,6 +468,14 @@ class FileIndexRegistry:
         from kiro_crew.dashboard.handlers.files import _run_path_probe
 
         root = await _run_path_probe(os.path.realpath, root)
+        return await self.ensure_canonical(root)
+
+    async def ensure_canonical(self, root: str) -> FileIndex | None:
+        """:meth:`ensure` for a *root* the caller has already canonicalized.
+
+        Takes no probe, so the caller's own bound on resolving *root* is the only
+        filesystem wait (the picker's extra roots, ``dashboard/picker_extra_roots.py``).
+        """
         async with self._lock:
             idx = self._indexes.get(root)
             if idx is None:

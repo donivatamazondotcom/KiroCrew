@@ -78,7 +78,7 @@ describe('FilePickerMenu debounce overtaken by a newer query', () => {
     const { rerender } = renderWithProviders(<Host {...props} />)
     await act(async () => { vi.advanceTimersByTime(DEBOUNCE_MS) })
     await settleSearches()
-    expect(fileSearch).toHaveBeenCalledWith('mai', '/repo', expect.anything())
+    expect(fileSearch).toHaveBeenCalledWith('mai', '/repo', expect.anything(), undefined, undefined, true)
 
     // A pick closes the menu and clears its query, arming a debounce timer for ''.
     rerender(<Host {...props} query="" open={false} />)
@@ -87,7 +87,7 @@ describe('FilePickerMenu debounce overtaken by a newer query', () => {
     rerender(<Host {...props} query="mai" open project="/repo/src" pumpAtCommit />)
     await settleSearches()
 
-    expect(fileSearch).toHaveBeenCalledWith('mai', '/repo/src', expect.anything())
+    expect(fileSearch).toHaveBeenCalledWith('mai', '/repo/src', expect.anything(), undefined, undefined, true)
     expect(screen.getByRole('listbox')).not.toHaveAttribute('aria-busy', 'true')
     pressMouse(screen.getByText('main.ts'))
     expect(onSelect).toHaveBeenCalledWith({ path: '/repo/src/main.ts', relativePath: 'main.ts', kind: 'file' })

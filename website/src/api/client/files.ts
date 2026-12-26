@@ -311,12 +311,16 @@ export function createFilesEndpoints({ post, put, del, j, jfetch: fetch, checkSe
      *
      *  Bounded HERE, not per initiator: react-query dedupes on the key, so the
      *  weakest initiator would otherwise decide whether the promise is bounded —
-     *  and a future caller would arrive unbounded by default. */
-    fileSearch: (q: string, project?: string, signal?: AbortSignal, kinds?: 'files' | 'dirs', limit?: number) => {
+     *  and a future caller would arrive unbounded by default.
+     *
+     *  `extraRoots` asks for the project's `files.picker_extra_roots` folders too
+     *  (the composer's @ picker only); their rows carry absolute paths. */
+    fileSearch: (q: string, project?: string, signal?: AbortSignal, kinds?: 'files' | 'dirs', limit?: number, extraRoots?: boolean) => {
       const p = new URLSearchParams({ q })
       if (project) p.set('project', project)
       if (kinds) p.set('kinds', kinds)
       if (limit) p.set('limit', String(limit))
+      if (extraRoots) p.set('extra_roots', '1')
       // A typed query: the person waits on its answer, so it goes ahead of the background re-reads.
       return asFrontRead(() => withJournaledDeadline(FILE_SEARCH_TIMEOUT_MS, signal, '/api/file-search', s =>
         fetch(`/api/file-search?${p}`, { signal: s }).then(j))) as Promise<{ results: Array<{ path: string; name: string; size: number; mtime: number; kind?: 'file' | 'dir' }>; root: string }>

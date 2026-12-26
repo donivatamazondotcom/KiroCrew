@@ -1,5 +1,7 @@
 """The ``files`` section: disk budgets of the dashboard's file viewer.
 
+``dashboard/picker_extra_roots.py`` reads ``picker_extra_roots``: the folders the
+composer's ``@`` picker searches beside a chat's project.
 ``dashboard/file_diff/cache.py`` reads ``diff_cache_max_bytes``: the computed
 diffs under ``<data home>/file-diff-cache/``. ``dashboard/file_diff/blob_store.py``
 reads ``snapshot_store_max_bytes``: the whole before/after copies of the large
@@ -57,6 +59,18 @@ class FilesConfig:
         ),
     )
 
+    picker_extra_roots: dict[str, list[str]] = field(
+        default_factory=dict,
+        metadata=_meta(
+            "@ picker extra folders",
+            "Project folder -> up to two more folders the composer's @ picker also "
+            "searches by name for chats in that project (for example a notes vault). "
+            "Names only: nothing in them is read. ~ is allowed; a relative path, a "
+            "third folder, a sensitive folder or one inside the project is ignored "
+            "with a warning. Read on each search, so a change needs no restart.",
+        ),
+    )
+
     @classmethod
     def from_raw(cls, section: object) -> "FilesConfig":
         """Build from a raw ``files`` dict; a non-dict builds the defaults."""
@@ -76,4 +90,24 @@ class FilesConfig:
                 SNAPSHOT_STORE_MAX_BYTES_MIN,
                 SNAPSHOT_STORE_MAX_BYTES_MAX,
             ),
+            picker_extra_roots=_picker_extra_roots(section.get("picker_extra_roots")),
         )
+
+
+def _picker_extra_roots(raw: object) -> dict[str, list[str]]:
+    """Keep each well-typed entry exactly as written; drop the rest.
+
+    A key must be a string and its value a list of strings. Nothing is expanded,
+    trimmed or checked against the disk here, so a later save writes back what the
+    owner typed; the request-time reader in ``dashboard/picker_extra_roots.py``
+    interprets the paths.
+    """
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        key: list(value)
+        for key, value in raw.items()
+        if isinstance(key, str)
+        and isinstance(value, list)
+        and all(isinstance(item, str) for item in value)
+    }
