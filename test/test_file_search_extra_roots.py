@@ -481,3 +481,36 @@ async def test_evicted_walk_only_extra_root_is_skipped_not_re_ensured(tmp_path):
             assert await per.extra_indexes(registry, project_real, "", _probe) == ([], 1)
     assert calls == [real_vault]
     assert any("could not be built" in reason for _, reason in per._WARNED)
+
+
+@pytest.mark.asyncio
+async def test_extra_root_whose_first_build_failed_is_skipped_not_re_ensured(tmp_path):
+    from kiro_crew.dashboard.file_index import FileIndex, FileIndexRegistry
+
+    project, vault = _tree(tmp_path)
+    real_vault = os.path.realpath(str(vault))
+    registry = FileIndexRegistry()
+    calls = []
+    real_ensure = FileIndexRegistry.ensure_canonical
+
+    async def _spy(self, root):
+        calls.append(root)
+        return await real_ensure(self, root)
+
+    async def _fail(self):
+        raise TimeoutError("slow mount")
+
+    async def _probe(fn, *args, **kwargs):
+        return fn(*args)
+
+    project_real = os.path.realpath(str(project))
+    with (
+        patch.object(per, "_configured", lambda: ({project_real: (str(vault),)}, ("s",))),
+        patch.object(FileIndexRegistry, "ensure_canonical", _spy),
+        patch.object(FileIndex, "_rebuild", _fail),
+    ):
+        for _ in range(4):
+            assert await per.extra_indexes(registry, project_real, "", _probe) == ([], 1)
+            await asyncio.sleep(0)  # let the background build fail
+    assert calls == [real_vault, real_vault]
+    assert any("could not be built" in reason for _, reason in per._WARNED)

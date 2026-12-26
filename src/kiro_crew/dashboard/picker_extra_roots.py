@@ -233,7 +233,8 @@ async def extra_indexes(
                     _OVER_CAP.clear()
                 _OVER_CAP.add((real, signature))
             too_big = idx is not None and (
-                idx.truncated or idx.entry_count > EXTRA_ROOT_MAX_ENTRIES
+                idx.entry_count > EXTRA_ROOT_MAX_ENTRIES
+                or (idx.truncated and not registry.is_walk_only(real))
             )
             _warn_once(
                 folder,
