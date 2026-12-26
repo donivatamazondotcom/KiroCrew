@@ -368,3 +368,87 @@ async def test_config_is_read_off_the_event_loop(tmp_path, mock_sel):
     with patch.object(per, "_configured", _configured):
         await _search(_app(await _built(project)), "readme", project)
     assert seen and seen[0] != loop_thread
+
+
+@pytest.mark.asyncio
+async def test_another_projects_key_is_never_probed(tmp_path, mock_sel):
+    project, vault = _tree(tmp_path)
+    hung = str(tmp_path / "hung-disk" / "repo")
+    vidx = await _built(vault)
+    resolved = []
+    real_resolve = per._resolve
+
+    async def _spy(root, run_probe):
+        resolved.append(root)
+        return await real_resolve(root, run_probe)
+
+    with (
+        _config({hung: [str(tmp_path / "x")], str(project): [str(vault)]}),
+        patch.object(per, "_resolve", _spy),
+    ):
+        _, data = await _search(
+            _app(await _built(project), {vidx.root: vidx}), "crew trial", project
+        )
+    assert resolved == [os.path.normpath(str(vault))]
+    assert data["results"]
+
+
+@pytest.mark.asyncio
+async def test_walk_only_extra_index_is_skipped_until_the_config_changes(tmp_path, mock_sel):
+    project, vault = _tree(tmp_path)
+    vidx = await _built(vault)
+    vidx._walk_only = True
+    app = _app(await _built(project), {vidx.root: vidx})
+    with _config({str(project): [str(vault)]}):
+        _, first = await _search(app, "crew trial", project)
+        _, second = await _search(app, "crew trial", project)
+    assert first["results"] == second["results"] == []
+    assert app["state"].file_indexes.ensure_canonical.await_count == 1
+    cfg = MagicMock()
+    cfg.files = FilesConfig.from_raw({"picker_extra_roots": {str(project): [str(vault)]}})
+    vidx._walk_only = False
+    with patch.object(per, "_configured", lambda: (per.derive_extra_roots(cfg), ("sig2",))):
+        _, third = await _search(app, "crew trial", project)
+    assert third["results"]
+
+
+@pytest.mark.asyncio
+async def test_extra_roots_offer_files_only(tmp_path, mock_sel):
+    project, vault = _tree(tmp_path)
+    (vault / "crew trial folder").mkdir()
+    vidx = await _built(vault)
+    with _config({str(project): [str(vault)]}):
+        _, data = await _search(
+            _app(await _built(project), {vidx.root: vidx}), "crew trial", project
+        )
+    assert {r["kind"] for r in data["results"]} == {"file"}
+
+
+@pytest.mark.asyncio
+async def test_two_stalled_extra_roots_cost_one_bound(tmp_path, mock_sel):
+    project, _ = _tree(tmp_path)
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    never = asyncio.Event()
+
+    async def _queued(*args, **kwargs):
+        await never.wait()
+
+    with patch.object(
+        per, "_configured", lambda: ({os.path.realpath(str(project)): (str(a), str(b))}, ("s",))
+    ):
+        started = time.monotonic()
+        got = await per.extra_indexes(MagicMock(), os.path.realpath(str(project)), "", _queued)
+        elapsed = time.monotonic() - started
+    assert got == ([], 2)
+    assert elapsed < 0.45
+    assert per._INFLIGHT == {}
+
+
+def test_config_survives_a_save_round_trip_as_written(tmp_path, monkeypatch):
+    raw = {"~/proj": ["~/vault", "/b", "/c", "rel"]}
+    built = FilesConfig.from_raw({"picker_extra_roots": raw})
+    from dataclasses import asdict
+
+    assert asdict(built)["picker_extra_roots"] == raw
