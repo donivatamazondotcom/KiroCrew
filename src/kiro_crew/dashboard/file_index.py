@@ -470,6 +470,13 @@ class FileIndexRegistry:
         root = await _run_path_probe(os.path.realpath, root)
         return await self.ensure_canonical(root)
 
+    def is_walk_only(self, root: str) -> bool:
+        """Whether canonical *root* is known walk-only (its build timed out or failed),
+        which :meth:`ensure_canonical` reports as ``None`` exactly like a build still
+        running. No filesystem access."""
+        idx = self._indexes.get(root)
+        return root in self._walk_only_roots or (idx is not None and idx._walk_only)
+
     async def ensure_canonical(self, root: str) -> FileIndex | None:
         """:meth:`ensure` for a *root* the caller has already canonicalized.
 

@@ -446,9 +446,38 @@ async def test_two_stalled_extra_roots_cost_one_bound(tmp_path, mock_sel):
     assert per._INFLIGHT == {}
 
 
-def test_config_survives_a_save_round_trip_as_written(tmp_path, monkeypatch):
+def test_config_serializes_as_written_for_save():
     raw = {"~/proj": ["~/vault", "/b", "/c", "rel"]}
     built = FilesConfig.from_raw({"picker_extra_roots": raw})
     from dataclasses import asdict
 
     assert asdict(built)["picker_extra_roots"] == raw
+
+
+@pytest.mark.asyncio
+async def test_evicted_walk_only_extra_root_is_skipped_not_re_ensured(tmp_path):
+    from kiro_crew.dashboard.file_index import FileIndexRegistry
+
+    project, vault = _tree(tmp_path)
+    real_vault = os.path.realpath(str(vault))
+    registry = FileIndexRegistry()
+    registry._walk_only_roots[real_vault] = None  # walk-only verdict outlived eviction
+    calls = []
+    real_ensure = FileIndexRegistry.ensure_canonical
+
+    async def _spy(self, root):
+        calls.append(root)
+        return await real_ensure(self, root)
+
+    async def _probe(fn, *args, **kwargs):
+        return fn(*args)
+
+    project_real = os.path.realpath(str(project))
+    with (
+        patch.object(per, "_configured", lambda: ({project_real: (str(vault),)}, ("s",))),
+        patch.object(FileIndexRegistry, "ensure_canonical", _spy),
+    ):
+        for _ in range(3):
+            assert await per.extra_indexes(registry, project_real, "", _probe) == ([], 1)
+    assert calls == [real_vault]
+    assert any("could not be built" in reason for _, reason in per._WARNED)
