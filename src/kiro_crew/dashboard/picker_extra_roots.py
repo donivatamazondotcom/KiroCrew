@@ -16,9 +16,10 @@ An extra folder costs the project's search as little as it can, and never breaks
   stalled extra folder never counts toward the wedge guard of the project's mount;
   instead :data:`_INFLIGHT` lets at most one probe per folder run at a time, so a
   dead mount holds at most one probe worker per configured folder.
-* Extra folders are served from a ready index only, never walked. A folder whose
-  index is still building, unusable, or over :data:`EXTRA_ROOT_MAX_ENTRIES` adds
-  nothing to that search.
+* Extra folders are served from a ready index only, never walked, and offer files
+  only. A folder whose index is still building adds nothing to that search; one that
+  is truncated, walk-only or over :data:`EXTRA_ROOT_MAX_ENTRIES` is warned once and
+  not re-ensured until the config changes.
 
 See ``docs/system-specs/modules/file-search.md`` ("Extra roots").
 """
@@ -221,9 +222,9 @@ async def extra_indexes(
             if (real, signature) in _OVER_CAP:
                 continue
         idx = await registry.ensure_canonical(real)
-        if idx is None:
+        if idx is None and not registry.is_walk_only(real):
             continue  # first build still running
-        if not idx.usable or idx.entry_count > EXTRA_ROOT_MAX_ENTRIES:
+        if idx is None or not idx.usable or idx.entry_count > EXTRA_ROOT_MAX_ENTRIES:
             # Truncated, walk-only or over the cap: none of these serves rows, so
             # stop re-ensuring it (which would keep it most-recent in the shared
             # index cache) until the config changes.
@@ -231,9 +232,16 @@ async def extra_indexes(
                 if len(_OVER_CAP) >= _MAX_REMEMBERED:
                     _OVER_CAP.clear()
                 _OVER_CAP.add((real, signature))
+            too_big = idx is not None and (
+                idx.truncated or idx.entry_count > EXTRA_ROOT_MAX_ENTRIES
+            )
             _warn_once(
                 folder,
-                f"more than {EXTRA_ROOT_MAX_ENTRIES} entries, or its index could not be built",
+                (
+                    f"more than {EXTRA_ROOT_MAX_ENTRIES} entries"
+                    if too_big
+                    else "its index could not be built (slow or failing folder)"
+                ),
             )
             continue
         indexes.append(idx)
