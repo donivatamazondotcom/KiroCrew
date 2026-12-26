@@ -199,8 +199,9 @@ async def extra_indexes(
     folders = match_project(mapping, raw_project, project)
     indexes: list[FileIndex] = []
     seen: set[str] = set()
-    for folder in folders:
-        resolved = await _resolve(folder, run_probe)
+    # Resolved together, so two stalled folders cost one bound, not two.
+    resolutions = await asyncio.gather(*(_resolve(folder, run_probe) for folder in folders))
+    for folder, resolved in zip(folders, resolutions):
         if resolved is None:
             continue
         real, is_dir, sensitive = resolved
@@ -220,14 +221,20 @@ async def extra_indexes(
             if (real, signature) in _OVER_CAP:
                 continue
         idx = await registry.ensure_canonical(real)
-        if idx is None or not idx.usable:
-            continue
-        if idx.entry_count > EXTRA_ROOT_MAX_ENTRIES:
+        if idx is None:
+            continue  # first build still running
+        if not idx.usable or idx.entry_count > EXTRA_ROOT_MAX_ENTRIES:
+            # Truncated, walk-only or over the cap: none of these serves rows, so
+            # stop re-ensuring it (which would keep it most-recent in the shared
+            # index cache) until the config changes.
             with _LOCK:
                 if len(_OVER_CAP) >= _MAX_REMEMBERED:
                     _OVER_CAP.clear()
                 _OVER_CAP.add((real, signature))
-            _warn_once(folder, f"more than {EXTRA_ROOT_MAX_ENTRIES} entries")
+            _warn_once(
+                folder,
+                f"more than {EXTRA_ROOT_MAX_ENTRIES} entries, or its index could not be built",
+            )
             continue
         indexes.append(idx)
     return indexes, len(folders)
@@ -236,8 +243,14 @@ async def extra_indexes(
 def search_extra(
     indexes: list["FileIndex"], query: str, scorer: Callable, max_results: int, kinds: str
 ) -> list[dict]:
-    """Every extra index's hits for *query*, each with its ``_score``. Blocking."""
+    """Every extra index's file hits for *query*, each with its ``_score``. Blocking.
+
+    Files only: a picked folder becomes a folder reference resolved against the
+    project, which an outside folder is not.
+    """
     hits: list[dict] = []
+    if kinds == "dirs":
+        return hits
     for idx in indexes:
-        hits.extend(idx.search(query, scorer, max_results, kinds))
+        hits.extend(idx.search(query, scorer, max_results, "files"))
     return hits

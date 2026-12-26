@@ -492,9 +492,12 @@ vault, for example) whose names the `@` picker also offers in that project's cha
 - A folder that is missing, sensitive, the project or inside or around it is dropped
   with one warning and no SEL record.
 - Extra folders are served from a ready index only (`FileIndexRegistry.ensure_canonical`),
-  never walked. A folder whose index is building, unusable or over
-  `EXTRA_ROOT_MAX_ENTRIES` (20,000; each keystroke scans every extra entry) adds
-  nothing; an over-cap folder is not re-ensured until the config changes.
+  never walked, and offer files only (a picked folder becomes a folder reference
+  resolved against the project). A folder whose index is building adds nothing to
+  that search; one that is truncated, walk-only or over `EXTRA_ROOT_MAX_ENTRIES`
+  (20,000; each keystroke scans every extra entry) is warned once and not
+  re-ensured until the config changes.
+- The folders are resolved together, so two stalled folders cost one bound.
 - Its hits merge with the project's under `result_sort_key`, the order
   `FileIndex.search` uses, and rows keep absolute paths, so the picker inserts
   `@/abs/path` and stages it as the folder panel's Add to chat does. The agent reads
