@@ -1,0 +1,4 @@
+# Patches applied on top of the upstream stable tag, in order.
+# Format: <name> <git repo URL> <branch> <base commit>
+# The range <base commit>..<branch> is applied with git am.
+picker-extra-roots https://github.com/donivatamazondotcom/KiroCrew.git feat/picker-extra-roots 48de418a
