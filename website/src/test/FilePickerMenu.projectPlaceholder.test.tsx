@@ -44,7 +44,7 @@ describe('FilePickerMenu placeholder rows across a project change', () => {
     // The old project's row is gone at once, not after the debounce or fetch.
     expect(screen.queryByRole('option')).toBeNull()
 
-    await vi.waitFor(() => expect(mockApi.fileSearch).toHaveBeenCalledWith('mai', '/repo/src', expect.anything()))
+    await vi.waitFor(() => expect(mockApi.fileSearch).toHaveBeenCalledWith('mai', '/repo/src', expect.anything(), undefined, undefined, true))
     expect(screen.queryByRole('option')).toBeNull()
     release()
 
@@ -60,7 +60,7 @@ describe('FilePickerMenu placeholder rows across a project change', () => {
 
     mockApi.fileSearch.mockImplementation(() => new Promise(() => {}))
     view.rerender(<Harness project="/repo" qc={qc} onSelect={() => {}} query="main" />)
-    await vi.waitFor(() => expect(mockApi.fileSearch).toHaveBeenCalledWith('main', '/repo', expect.anything()))
+    await vi.waitFor(() => expect(mockApi.fileSearch).toHaveBeenCalledWith('main', '/repo', expect.anything(), undefined, undefined, true))
     expect(screen.getByRole('option')).toHaveTextContent('main.ts')
   })
 })

@@ -1074,6 +1074,7 @@ edited on Settings → Browser and applies without a restart.
 | Key | Description | Default |
 |-----|-------------|---------|
 | `files.diff_cache_max_bytes` | The most disk space, in bytes, the file viewer's diff cache (`~/.kiro/crew/file-diff-cache`) may use. When a new diff takes it past this size, the diffs you looked at longest ago are deleted first. Loads clamped to 64 MiB to 1 TiB. Read when each diff is stored, so a change needs no restart | `4294967296` |
+| `files.picker_extra_roots` | Project folder -> up to two more folders the composer's `@` picker also searches by name for chats in that project, for example a notes vault: `{"/Users/me/repo": ["~/notes"]}`. Names only; nothing in them is read, and picking a row stages its absolute path. `~` is allowed; a relative path, a third folder, a sensitive folder, or one that is the project or inside or around it is ignored with a warning in the gateway log. A folder with more than 20,000 entries adds nothing. Matched by the project's exact path, so a worktree needs its own entry. Read on each search, so a change needs no restart | `{}` |
 | `files.snapshot_store_max_bytes` | Disk space, in bytes, for the whole before and after copies of large files a chat turn changed, kept under `~/.kiro/crew/file-snapshots/` so the Files tab can show the complete diff of a change too large for the chat record. Past it the least recently viewed copies are removed, and that change's diff says its snapshot expired. `0` keeps no copies | `2147483648` |
 
 ### Pods

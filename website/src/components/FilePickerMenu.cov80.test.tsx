@@ -111,7 +111,7 @@ describe('FilePickerMenu', () => {
   it('passes the query and project through to the search, with an abort signal', async () => {
     await mountSettled({ query: 'zz', project: 'zzq-proj' })
     await waitFor(() =>
-      expect(fileSearch).toHaveBeenCalledWith('zz', 'zzq-proj', expect.anything()))
+      expect(fileSearch).toHaveBeenCalledWith('zz', 'zzq-proj', expect.anything(), undefined, undefined, true))
   })
 
   it('debounces a CHANGED query by 200ms before re-searching', async () => {

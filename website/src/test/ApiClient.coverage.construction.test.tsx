@@ -276,6 +276,13 @@ describe('query-string builders', () => {
     expect(call(1).init?.signal).toBeInstanceOf(AbortSignal)
   })
 
+  it('asks fileSearch for the extra picker folders only when the caller says so', async () => {
+    await api.fileSearch('cli', 'kirocrew', undefined, undefined, undefined, true)
+    expect(call().url).toBe('/api/file-search?q=cli&project=kirocrew&extra_roots=1')
+    await api.fileSearch('cli', 'kirocrew', undefined, 'files', 40)
+    expect(call(1).url).toBe('/api/file-search?q=cli&project=kirocrew&kinds=files&limit=40')
+  })
+
   it('artifactSessionDocs can scope to one session', async () => {
     await api.artifactSessionDocs()
     expect(call().url).toBe('/api/artifacts/session-docs')

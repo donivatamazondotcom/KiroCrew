@@ -22,6 +22,7 @@ if TYPE_CHECKING:
         _batch_stall_path,
         _dot_dir_walk_plan,
         _PathProbeBusy,
+        _picker_extra_roots,
         _probe_busy_response,
         _run_path_probe,
         _sel,
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
         logger,
         platform_compat,
         require_owner_dashboard_request,
+        result_sort_key,
     )
 
 
@@ -201,6 +203,7 @@ async def api_file_search(request: web.Request) -> web.Response:
 
     # Scope search to project (arbitrary path) or workspace
     project = request.query.get("project", "")
+    raw_project = project
     ws_name = request.query.get("workspace", "")
     search_roots: list[str] = []
     if project:
@@ -319,6 +322,27 @@ async def api_file_search(request: web.Request) -> web.Response:
     # timed out or failed, or a macOS home root, whose index would skip the
     # TCC-gated folders the scoped walk keeps), all of which take the walk.
     state: DashboardState = request.app["state"]
+    # The @ picker's extra folders (``files.picker_extra_roots``): ready indexes only,
+    # each resolved under its own bound, so they never slow or fail the project's
+    # own search. Only the picker sends the flag; see ``dashboard/picker_extra_roots.py``.
+    extra_idxs: list = []
+    extra_configured = 0
+    if project and len(safe_roots) == 1 and request.query.get("extra_roots") == "1":
+        extra_idxs, extra_configured = await _picker_extra_roots.extra_indexes(
+            state.file_indexes, safe_roots[0], raw_project, _run_path_probe
+        )
+    extra_note = f" extra_roots={len(extra_idxs)}/{extra_configured}" if extra_configured else ""
+
+    def _with_extra(hits: list[dict]) -> list[dict]:
+        """*hits* merged with the extra folders' hits, in index order, capped."""
+        if not extra_idxs:
+            return hits
+        hits = hits + _picker_extra_roots.search_extra(
+            extra_idxs, query, _fuzzy_score, max_results, kinds
+        )
+        hits.sort(key=result_sort_key(time.time()))
+        return hits[:max_results]
+
     if scoped and len(safe_roots) == 1:
         try:
             idx = await state.file_indexes.ensure(safe_roots[0])
@@ -327,13 +351,15 @@ async def api_file_search(request: web.Request) -> web.Response:
                 resource=safe_roots[0], operation="file_search", caller=caller
             )
         if idx and idx.usable:
-            results = await asyncio.to_thread(idx.search, query, _fuzzy_score, max_results, kinds)
+            results = await asyncio.to_thread(
+                lambda: _with_extra(idx.search(query, _fuzzy_score, max_results, kinds))
+            )
             trimmed = [{k: v for k, v in r.items() if k != "_score"} for r in results]
             _sel().log_api_access(
                 caller=caller,
                 operation="file_search",
                 outcome="allowed",
-                resources=f"q={query} kinds={kinds} indexed=true entries={idx.entry_count} results={len(trimmed)}",
+                resources=f"q={query} kinds={kinds} indexed=true entries={idx.entry_count} results={len(trimmed)}{extra_note}",
             )
             return web.json_response({"results": trimmed, "root": safe_roots[0]})
 
@@ -502,15 +528,10 @@ async def api_file_search(request: web.Request) -> web.Response:
         return _probe_busy_response(resource=f"q={query}", operation="file_search", caller=caller)
 
     # Sort by score descending, files before dirs on a tie, then shorter name, then recency
-    now = time.time()
-    results.sort(
-        key=lambda r: (
-            -r["_score"],
-            r["kind"] == "dir",
-            len(r["name"]),
-            now - r["mtime"],
-        )
-    )
+    results.sort(key=result_sort_key(time.time()))
+    if extra_idxs:
+        # In-memory work on the extra folders' indexes, never on the probe pools.
+        results = await asyncio.to_thread(_with_extra, results[:max_results])
 
     trimmed = [{k: v for k, v in r.items() if k != "_score"} for r in results[:max_results]]
 
@@ -518,7 +539,7 @@ async def api_file_search(request: web.Request) -> web.Response:
         caller=caller,
         operation="file_search",
         outcome="allowed",
-        resources=f"q={query} kinds={kinds} roots={len(safe_roots)} results={len(trimmed)}",
+        resources=f"q={query} kinds={kinds} roots={len(safe_roots)} results={len(trimmed)}{extra_note}",
     )
     return web.json_response(
         {

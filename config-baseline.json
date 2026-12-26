@@ -8269,7 +8269,8 @@
       "enumValues": null,
       "defaultValue": {
         "diff_cache_max_bytes": 4294967296,
-        "snapshot_store_max_bytes": 2147483648
+        "snapshot_store_max_bytes": 2147483648,
+        "picker_extra_roots": {}
       }
     },
     {
@@ -8299,6 +8300,34 @@
       "hasChildren": false,
       "enumValues": null,
       "defaultValue": 2147483648
+    },
+    {
+      "path": "files.picker_extra_roots",
+      "kind": "core",
+      "type": "object",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "@ picker extra folders",
+      "help": "Project folder -> up to two more folders the composer's @ picker also searches by name for chats in that project (for example a notes vault). Names only: nothing in them is read. ~ is allowed; a relative path, a third folder, a sensitive folder or one inside the project is ignored with a warning. Read on each search, so a change needs no restart.",
+      "hasChildren": true,
+      "enumValues": null,
+      "defaultValue": {}
+    },
+    {
+      "path": "files.picker_extra_roots.*",
+      "kind": "core",
+      "type": "array",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "*",
+      "help": "",
+      "hasChildren": true,
+      "enumValues": null,
+      "defaultValue": null
     },
     {
       "path": "decisions",

@@ -97,7 +97,9 @@ from kiro_crew.config.sections import (  # noqa: F401
 from kiro_crew.config.sections_dashboard import dashboard_replacing_non_object  # noqa: F401
 from kiro_crew.constants import WINDOWS_DEVICE_STEMS  # noqa: F401
 from kiro_crew.dashboard import git_repo_touches as _git_repo_touches  # noqa: F401
-from kiro_crew.dashboard import part_stream, upload_destination  # noqa: F401
+from kiro_crew.dashboard import part_stream  # noqa: F401
+from kiro_crew.dashboard import upload_destination  # noqa: F401
+from kiro_crew.dashboard import picker_extra_roots as _picker_extra_roots  # noqa: F401
 from kiro_crew.dashboard.body_numbers import body_int  # noqa: F401
 from kiro_crew.dashboard.chat_folders_paths import _drive_spelling  # noqa: F401 - owner: path_probe
 from kiro_crew.dashboard.chat_persistence import rehydrate_slot_from_history_async  # noqa: F401
@@ -364,6 +366,7 @@ from kiro_crew.dashboard.file_diff.pair_budget import (  # noqa: F401 - owner: e
 )
 from kiro_crew.dashboard.file_index import _SKIP_DIRS as _WALK_SKIP_DIRS  # noqa: F401
 from kiro_crew.dashboard.file_index import _dot_dir_walk_plan  # noqa: F401
+from kiro_crew.dashboard.file_index import result_sort_key  # noqa: F401 - owner: search
 from kiro_crew.dashboard.git_repo_touches import _GIT_ROOT_WALK_LIMIT  # noqa: F401
 from kiro_crew.dashboard.handlers._shared import (  # noqa: F401
     _probe_persisted_session,

@@ -20,7 +20,9 @@ export const dashboardPickerSource: ComposerPickerSource = {
       ? (signal?: AbortSignal, slot?: string) => api.slashCommands(signal, slot) as Promise<SlashCommand[]>
       : undefined
   },
-  fileSearch: (q, project, signal) => api.fileSearch(q, project, signal) as Promise<FileSearchResponse>,
+  // `extraRoots`: the @ picker also gets the project's `files.picker_extra_roots`
+  // folders; the folder panel and the file rail call `api.fileSearch` without it.
+  fileSearch: (q, project, signal) => api.fileSearch(q, project, signal, undefined, undefined, true) as Promise<FileSearchResponse>,
   pathComplete: (project, dir, q, signal) => api.pathComplete(project, dir, q, signal),
   skills: (slotKey, agent, signal) => api.skills(slotKey, agent, signal),
   // A getter for the same reason as `slashCommands`: without the endpoint the
