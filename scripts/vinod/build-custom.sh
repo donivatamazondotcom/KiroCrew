@@ -43,8 +43,8 @@ APP="$ROOT/website/electron/dist/mac-arm64/KiroCrew.app"
 
 # Without Developer ID credentials electron-builder leaves the bundle only
 # linker-signed (Identifier=Electron, no sealed resources), which fails
-# codesign --verify. Seal it ad hoc under the app's own bundle id.
-codesign --force --deep --sign - --identifier com.amazon.kiro.crew "$APP"
+# codesign --verify. Seal it ad hoc; each bundle keeps its Info.plist id.
+codesign --force --deep --sign - "$APP"
 codesign --verify --deep --strict "$APP" || { echo "FAIL: codesign --verify" >&2; exit 1; }
 
 # Tests 2 (spec): signature, marker entry, versions.
