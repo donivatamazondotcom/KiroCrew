@@ -3,8 +3,8 @@
 # Vinod runs this himself in Terminal.app. Agents must not start it: Kiro Crew
 # refuses any agent action that stops its gateway, and this script stops it.
 #
-# Usage:   bash scripts/vinod/install-custom.sh <built KiroCrew.app>
-# Dry run: KC_DRYRUN_ROOT=/tmp/kc-dry-<stamp> bash scripts/vinod/install-custom.sh <app>
+# Usage:   bash scripts/doniv/install-custom.sh <built KiroCrew.app>
+# Dry run: KC_DRYRUN_ROOT=/tmp/kc-dry-<stamp> bash scripts/doniv/install-custom.sh <app>
 # Spec: donivatamazondotcom/01-inbox/Custom Kiro Crew build - spec.md (Install, Test 9)
 set -uo pipefail
 

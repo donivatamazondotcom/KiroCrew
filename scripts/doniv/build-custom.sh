@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build Vinod's custom Kiro Crew desktop app (macOS, host arch, ad-hoc signed).
-# Usage: bash scripts/vinod/build-custom.sh <build number N, default 1>
+# Usage: bash scripts/doniv/build-custom.sh <build number N, default 1>
 # Spec: donivatamazondotcom/01-inbox/Custom Kiro Crew build - spec.md
 set -euo pipefail
 N="${1:-1}"
@@ -13,7 +13,7 @@ TAG="$(git describe --tags --abbrev=0 2>/dev/null || true)"
 BASE="$(sed -nE 's/^__version__ = "([0-9.]+)"$/\1/p' src/kiro_crew/__init__.py | head -1)"
 [ -n "$BASE" ] || { echo "could not read __version__" >&2; exit 1; }
 echo "tag: ${TAG:-?}  base version: $BASE  build: $N"
-echo "patches:"; grep -v '^#' scripts/vinod/patches.txt | sed 's/^/  /'
+echo "patches:"; grep -v '^#' scripts/doniv/patches.txt | sed 's/^/  /'
 
 PKG=website/electron/package.json
 restore() {
@@ -33,7 +33,7 @@ PY
 printf '%s\n' "$BASE.$N" > src/kiro_crew/BUILD_VERSION
 
 cat > /tmp/kc-custom-marker.json <<'JSON'
-{"managedBy": "Vinod's custom build (vinod/custom)", "checkCommand": "/usr/bin/false", "updateCommand": "/usr/bin/false"}
+{"managedBy": "Vinod's custom build (doniv/custom)", "checkCommand": "/usr/bin/false", "updateCommand": "/usr/bin/false"}
 JSON
 
 UNIVERSAL=0 KIROCREW_MANAGED_INSTALL_MARKER=/tmp/kc-custom-marker.json make desktop
