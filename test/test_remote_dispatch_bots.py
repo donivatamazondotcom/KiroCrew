@@ -343,8 +343,9 @@ def test_an_owner_mark_cleared_mid_turn_refuses_the_next_send(env):
         ({"_directive_self_wake": True}, False),
         ({"_outside_text": True}, True),
         ({"_directive_user_origin": True}, True),
+        ({"_turn_actor": "resource"}, True),
     ],
-    ids=["owner", "wake", "outside_text", "another_person"],
+    ids=["owner", "wake", "outside_text", "another_person", "mcp_event"],
 )
 @pytest.mark.asyncio
 async def test_a_turn_records_its_openers_verdict_and_clears_it(
@@ -368,4 +369,35 @@ async def test_a_turn_records_its_openers_verdict_and_clears_it(
     with _patch_stats():
         await finished(_run_chat(state, slot, "hello", **kwargs), "the chat turn completing")
     assert seen == [outside]
-    assert slot._turn_opener_outside is False
+    assert slot._turn_opener_outside is True
+
+
+def test_a_slot_between_turns_may_not_read(env):
+    # What a turn that ends during authorization leaves: every mark back at its reset.
+    fresh = env.state.get_or_create_slot("chat-fresh")
+    assert fresh._turn_opener_outside is True
+    env.caller._turn_user_sent = False
+    env.caller._turn_owner_sent = False
+    env.caller._turn_opener_outside = fresh._turn_opener_outside
+    assert _authorize(env, env.caller, "read") == ("", crew.OWNER_UNVERIFIABLE)
+
+
+@pytest.mark.parametrize("attr", ["_turn_channel_origin", "_turn_channel_narrowed"])
+def test_a_channel_mark_set_after_arm_two_refuses_the_read(env, monkeypatch, attr):
+    _wake_turn(env.caller)
+
+    def _steered_while_reading(key):
+        setattr(env.caller, attr, True)
+        return False
+
+    monkeypatch.setattr(crew, "caller_is_bound_worker", _steered_while_reading)
+    assert _authorize(env, env.caller, "read") == ("", crew.OWNER_UNVERIFIABLE)
+
+
+@pytest.mark.parametrize("card_started, code", [(True, crew.OWNER_UNVERIFIABLE), (False, "")])
+def test_a_jobs_wake_a_card_turn_started_may_not_read(env, card_started, code):
+    _wake_turn(env.caller)
+    env.caller._turn_job_wake = True
+    env.caller._wake_card_wrote = card_started
+    env.caller._wake_foreign_wrote = False
+    assert _authorize(env, env.caller, "read")[1] == code

@@ -280,13 +280,21 @@ def _no_person_wake(slot: Any) -> bool:
 
     The gateway's own marks: not user-sent, an opener ``opener_is_outside`` cleared
     (``_turn_opener_outside``), nothing outside steered in, and not the read of a
-    channel-started workflow run. An unset opener mark reads as outside.
+    channel-started workflow run or a channel's text, and not the wake of a job a
+    card, app or untrusted sender's turn may have started. An unset opener mark
+    (every slot between turns) reads as outside.
     """
+    from kiro_crew.dashboard.background_tasks import wake_withholds_grants
+
+    if getattr(slot, "_turn_job_wake", False) is True and wake_withholds_grants(slot):
+        return False
     return (
         getattr(slot, "_turn_user_sent", False) is not True
         and getattr(slot, "_turn_opener_outside", True) is False
         and getattr(slot, "_turn_foreign_steered", False) is not True
         and getattr(slot, "_turn_run_from_channel", False) is not True
+        and getattr(slot, "_turn_channel_origin", False) is not True
+        and getattr(slot, "_turn_channel_narrowed", False) is not True
     )
 
 
