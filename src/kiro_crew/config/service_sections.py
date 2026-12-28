@@ -589,6 +589,17 @@ class WorkLedgerConfig:
             exclusive_min=0,
         ),
     )
+    remote_dispatch_bots: list[str] = field(
+        default_factory=list,
+        metadata=_meta(
+            "Remote dispatch Bots",
+            "Bot names whose own Bot thread may use crew= without being a conductor "
+            "mode chat. Creates, sends, stops and closes still need a turn the owner "
+            "sent; reads may also run on a wake no outside text opened or reached. "
+            "Empty (the default) admits no Bot. Used only with remote_dispatch on; "
+            "read on every call.",
+        ),
+    )
     remote_dispatch_tags: list[str] = field(
         default_factory=list,
         metadata=_meta(

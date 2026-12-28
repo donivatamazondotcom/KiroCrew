@@ -408,13 +408,16 @@ async def _turn_open(turn: _ChatTurn) -> _Flow | None:
         elif not (_kas_wake_turn or _synthetic_recovery_turn):
             # A recovery goes on with the work of the turn before it, an outside one's too.
             end_outside_mark(state, slot, turn.message)
+        # Kept for the whole turn: a listed Bot reads a peer on a wake only when
+        # its opener was not outside text (``remote_dispatch_routes``).
+        slot._turn_opener_outside = opener_is_outside(turn)
         note_turn_opener(
             slot,
             _crew_log_actor,
             slot._turn_owner_sent,
             background=_kas_wake_turn,
             creator_sent=creator_vouches(state, slot, turn._live_sender_key),
-            outside_text=opener_is_outside(turn),
+            outside_text=slot._turn_opener_outside,
         )
         if _kas_wake_turn and wake_withholds_grants(slot):
             # A job's wake follows the chat's mode where it takes the chat's grants.

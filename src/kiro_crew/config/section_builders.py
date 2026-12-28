@@ -306,10 +306,18 @@ def _build_work_ledger_config(work_ledger_data: dict) -> WorkLedgerConfig:
         remote_dispatch_retire_minutes=_positive_gb(
             work_ledger_data, "remote_dispatch_retire_minutes"
         ),
+        remote_dispatch_bots=_bot_names(work_ledger_data.get("remote_dispatch_bots")),
         remote_dispatch_tags=list(
             coerce_dispatch_tags(work_ledger_data.get("remote_dispatch_tags"))
         ),
     )
+
+
+def _bot_names(raw: object) -> list[str]:
+    """``work_ledger.remote_dispatch_bots``: a list of names, else empty."""
+    if not isinstance(raw, list):
+        return []
+    return [name for name in raw if isinstance(name, str) and name]
 
 
 def _work_ledger_max_depth(work_ledger_data: dict) -> int:

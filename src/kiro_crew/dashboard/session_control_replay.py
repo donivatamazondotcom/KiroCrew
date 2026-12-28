@@ -252,7 +252,7 @@ async def _readmit(
         if switched_off is not None:
             return switched_off
         try:
-            await crew_routes.authorize_remote_dispatch(request, op)
+            await crew_routes.authorize_remote_dispatch(request, op, body)
         except crew_routes.CrewCallError as exc:
             return crew_routes._response(exc)
         return None
