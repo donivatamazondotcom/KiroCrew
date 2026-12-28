@@ -1981,7 +1981,12 @@ eager respawn, and its transcript line saying the agent no longer remembers what
 above it. A turn that outlives both stops answers 409 `turn_in_flight` and nothing is
 cleared; a session that still refuses the discard keeps it queued, as `/clear` does;
 the route passes on the outcome `/clear` returns, and the reply says
-`outcome: "queued"`. The reply carries `reset_at`; on `cleared` the pane folds rows
+`outcome: "queued"`. The new conversation takes the live memory provider: the discard
+consumer refreezes the thread's `memory_provider_snapshot` when the discard lands
+(memory-skills-hooks.md, "Frozen per session"), and the reply's `memory_refreeze` says
+what the record holds after the press: `off` (no provider ever chosen), `live`,
+`not_live` (a failed write, no record yet, or a later switch) or `armed` (queued; it
+refreezes when the discard lands). The reply carries `reset_at`; on `cleared` the pane folds rows
 written before it under one closed divider that names the reset time and the count
 ("Fresh start at … · Show earlier messages (N)") and opens them again ("… · Hide
 earlier messages (no longer remembered)"). On `cleared` the route also appends

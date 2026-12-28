@@ -237,17 +237,7 @@ def session_snapshot(session_key: str, config: Any = None) -> ProviderSnapshot:
         ):
             snapshot = BUILTIN_SNAPSHOT
         else:
-            pinned = tuple(
-                sorted(n for n in getattr(cfg, "memory_stores", {}) if _store_opts_out(cfg, n))
-            )
-            app_version = _provider_app_version(provider.id)
-            snapshot = ProviderSnapshot(
-                provider.mode,
-                provider.id,
-                app_version,
-                1 if app_version else 0,
-                builtin_stores=pinned,
-            )
+            snapshot = _snapshot_from_config(cfg)
         if log is not None and record:
             try:
                 log.update_metadata(session_key, {SNAPSHOT_FIELD: snapshot.to_record()})
@@ -258,10 +248,98 @@ def session_snapshot(session_key: str, config: Any = None) -> ProviderSnapshot:
         # freeze, so it follows config on every call, including a switch back.
         return snapshot
     with _snapshot_lock:
-        _snapshots[session_key] = snapshot
+        # setdefault: a refreeze that landed while this read was in flight wins, so a
+        # slow reader of the old record can never put the old choice back.
+        snapshot = _snapshots.setdefault(session_key, snapshot)
+        _snapshots.move_to_end(session_key)
         while len(_snapshots) > _SNAPSHOT_CACHE_MAX:
             _snapshots.popitem(last=False)
     return snapshot
+
+
+def _snapshot_from_config(cfg: Any) -> ProviderSnapshot:
+    """The choice a chat created now would freeze to, store pins included."""
+    provider = cfg.memory.provider
+    if provider.mode == MODE_BUILTIN:
+        return BUILTIN_SNAPSHOT
+    pinned = tuple(sorted(n for n in getattr(cfg, "memory_stores", {}) if _store_opts_out(cfg, n)))
+    app_version = _provider_app_version(provider.id)
+    return ProviderSnapshot(
+        provider.mode,
+        provider.id,
+        app_version,
+        1 if app_version else 0,
+        builtin_stores=pinned,
+    )
+
+
+def refreeze_snapshot(session_key: str, config: Any = None) -> bool:
+    """Freeze *session_key* again to the live choice, for a conversation that restarted.
+
+    A Bot's pinned thread starts each new conversation on its own key (Fresh start,
+    ``/clear``, ``reset_conversation``); this gives that conversation the choice a new
+    chat would get, store pins included. The pre-switch rule in
+    :func:`session_snapshot` does not apply: this is a new conversation. No-op, reading
+    nothing, on an install that never chose a provider. Writes only to an existing,
+    readable record, and caches the choice only once it is saved. True when written.
+    Blocking: callers on the loop run it in a thread.
+    """
+    if not session_key:
+        return False
+    cfg = _load_config(config)
+    if not provider_configured(cfg):
+        return False
+    try:
+        log = _metadata_log()
+        record, readable = log.get_metadata_status(session_key)
+    except Exception:  # noqa: BLE001 - unreadable: keep the old choice
+        logger.warning("memory provider refreeze: record for %s unreadable", session_key)
+        return False
+    if not readable or not record:
+        return False
+    snapshot = _snapshot_from_config(cfg)
+    try:
+        log.update_metadata(session_key, {SNAPSHOT_FIELD: snapshot.to_record()})
+    except Exception:  # noqa: BLE001 - nothing saved, so nothing cached
+        logger.warning(
+            "memory provider refreeze: choice for %s not saved; it keeps its old one",
+            session_key,
+            exc_info=True,
+        )
+        return False
+    with _snapshot_lock:
+        _snapshots[session_key] = snapshot
+        _snapshots.move_to_end(session_key)
+        while len(_snapshots) > _SNAPSHOT_CACHE_MAX:
+            _snapshots.popitem(last=False)
+    logger.info(
+        "memory provider refreeze: %s now on %s",
+        session_key,
+        snapshot.provider_id or snapshot.mode,
+    )
+    return True
+
+
+def snapshot_is_live(session_key: str, config: Any = None) -> bool:
+    """Whether *session_key*'s record holds the choice :func:`refreeze_snapshot` would write.
+
+    Read-only. False when the record is missing, unreadable or on another choice.
+    """
+    cfg = _load_config(config)
+    try:
+        record, readable = _metadata_log().get_metadata_status(session_key)
+    except Exception:  # noqa: BLE001 - unreadable reads as not live
+        return False
+    if not readable or not record:
+        return False
+    stored = ProviderSnapshot.from_record(record.get(SNAPSHOT_FIELD))
+    if stored is None:
+        return False
+    live = _snapshot_from_config(cfg)
+    return (stored.mode, stored.provider_id if stored.mode != MODE_BUILTIN else "") == (
+        live.mode,
+        live.provider_id if live.mode != MODE_BUILTIN else "",
+    ) and stored.builtin_stores == live.builtin_stores
 
 
 def inherit_snapshot(child_key: str, parent_key: str, config: Any = None) -> None:

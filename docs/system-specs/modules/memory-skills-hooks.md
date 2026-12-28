@@ -8164,6 +8164,18 @@ inheritance created goes when the run's folder is removed
 other field.
 `memory.provider.id` is kept when the owner switches back to `builtin`, so frozen chats
 stay on their provider.
+A Bot's pinned thread keeps one session key across conversations, so a new conversation
+on it freezes the thread again to the live choice, store pins included
+(`resolver.refreeze_snapshot`; the pre-switch rule does not apply). That happens when a
+discard lands on a member DM slot in `_consume_pending_reset` (Fresh start, a typed
+`/clear` Crew answers itself, `reset_conversation`, a wake reset; at once or later through
+the retry or the end of a turn), before the discard key clears and before the eager
+respawn; on kiro-cli's native `/clear` (`EVENT_CLEAR_STATUS`, before the cleared rows are
+saved); and on `POST /api/chat/slots/{slot}/reset-conversation` without replay. A discard
+refused or given up, a recovery discard that replays, goose's typed `/clear` (it sends no
+clear event) and ordinary chats keep the frozen choice. Each call runs off the loop and
+never raises: a failed write leaves the old choice. `session_snapshot` keeps a cache entry
+a refreeze wrote while its read was in flight, so a slow reader cannot undo it.
 
 **No silent fallback.** A provider whose app is disabled or missing, whose backend the
 health watch does not report healthy, that sends memory off the machine without the owner's consent, that cannot isolate a

@@ -189,7 +189,8 @@ class MemoryProviderConfig:
             "the provider named by memory.provider.id; Crew's own memory stays on disk "
             "untouched and comes back when switched back. 'augment' keeps Crew's own "
             "memory and adds the provider as a read-only source. Changed only from "
-            "the owner's PUT /api/memory/provider, and applies to new chats.",
+            "the owner's PUT /api/memory/provider, and applies to new chats and to a "
+            "Bot thread's next conversation.",
             enum=list(MEMORY_PROVIDER_MODES),
         ),
     )

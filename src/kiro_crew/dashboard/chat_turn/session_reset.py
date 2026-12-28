@@ -98,6 +98,37 @@ def _a_foreign_turn_owns_the_slot(slot: "_ChatSlot", *, own_turn: bool) -> bool:
     return bool(task is not None and not task.done())
 
 
+async def _refreeze_memory(slot: "_ChatSlot", session_key: str) -> None:
+    """Freeze a Bot thread's new conversation to the live memory choice. Never raises.
+
+    The caller decides that *slot* is a member DM (a Bot's pinned thread, which keeps
+    one session key across conversations) and that a new conversation began on
+    *session_key*. Runs ``resolver.refreeze_snapshot`` off the loop: it rewrites the
+    transcript's metadata line under the transcript lock. A fault is logged and
+    swallowed, because the conversation it follows has already been dropped and
+    retrying the drop would discard a second one.
+    """
+    from kiro_crew.memory_provider import resolver
+
+    try:
+        await asyncio.to_thread(resolver.refreeze_snapshot, session_key)
+    except asyncio.CancelledError:
+        raise
+    except Exception:  # noqa: BLE001 - see docstring
+        logger.warning(
+            "memory provider refreeze failed for slot %s; it keeps its old choice",
+            slot.key,
+            exc_info=True,
+        )
+
+
+def _is_member_dm(slot: "_ChatSlot") -> bool:
+    """Whether *slot* is a Bot's pinned thread (one session key across conversations)."""
+    from kiro_crew.members import DM_SLOT_MODE  # local: avoids an import cycle
+
+    return getattr(slot, "mode", "") == DM_SLOT_MODE
+
+
 def _arm_pending_reset_retry(state: "DashboardState", slot: "_ChatSlot") -> None:
     """Own the retry of a declined deferred reset (channel slots have no
     turn-boundary consume, so somebody must).
@@ -644,6 +675,11 @@ async def _consume_pending_reset(
                 slot._pending_discard_drops_plan = False
                 if slot.set_todo(None):
                     state.broadcast_ws("todo_update", {"slot": slot.key, "todo": None})
+            if _is_member_dm(slot):
+                # A Bot's thread keeps its key, so its new conversation takes the live
+                # memory choice now. Before the key clears below: the queue hold that key
+                # drives stays up for the hop, so no message starts on the old choice.
+                await _refreeze_memory(slot, discard_key)
             if slot._pending_discard_conversation_key == discard_key:
                 slot._pending_discard_conversation_key = None
                 slot._pending_discard_from_wake = False

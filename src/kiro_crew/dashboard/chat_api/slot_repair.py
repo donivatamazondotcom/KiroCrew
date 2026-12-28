@@ -468,6 +468,14 @@ async def api_chat_slot_reset_conversation(request: web.Request) -> web.Response
 
         # The reports a Stop held for the old conversation do not reach the fresh one.
         stop_report_hold.drop(state, slot)
+        # Through the runner: it is the chat_turn owners' only import path.
+        from kiro_crew.dashboard.chat_runner import _is_member_dm, _refreeze_memory
+
+        if _is_member_dm(slot):
+            # A Bot's thread keeps its key: its new, unreplayed conversation takes the
+            # live memory choice. Off the loop, so a turn admitted during the hop can
+            # read the old choice for its first prompt (an API-only path).
+            await _refreeze_memory(slot, key)
     sel().log_api_access(
         caller=request.get("app", "") or "dashboard",
         operation="slot_reset_conversation",

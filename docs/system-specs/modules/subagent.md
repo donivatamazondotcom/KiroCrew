@@ -149,7 +149,9 @@ gateway machine. Contract detail: [providers](providers.md).
 A child also inherits the memory its parent's chat is frozen to
 (`memory_provider.resolver.inherit_snapshot`, run before its first context build): a
 switch after the parent started never sends the child's reads or writes to another
-provider. A child already frozen keeps its own choice. A child with no session record
+provider. A child already frozen keeps its own choice. A Bot's pinned thread is frozen
+again at each new conversation (`resolver.refreeze_snapshot`), so a child started after
+a Fresh start inherits the new choice, and a kept child from before keeps the old one. A child with no session record
 gets one holding only that choice (`sessions/subagent_<id>.jsonl`), and it leaves with
 the run folder: both removal sites (`prune_stale_tombstones`, `delete_agent_folder`)
 call `resolver.forget_inherited_snapshot`, which deletes the record while it is one

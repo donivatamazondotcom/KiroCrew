@@ -259,3 +259,148 @@ def test_a_later_store_pin_never_moves_an_open_chat(fixture) -> None:
     whole["meta"] = {"negative": "n" * (MAX_META_VALUE + 1)}
     with pytest.raises(ProviderInvalidResponse):
         item_from_wire(whole)
+
+
+# ── refreeze_snapshot: a Bot thread's new conversation takes the live choice ──
+
+
+def _pre_switch_record(key: str) -> ConversationLog:
+    """A record created before ``switched_at``, frozen to builtin on its first ask."""
+    log = ConversationLog()
+    log.update_metadata(key, {"workspace": "default"})
+    set_provider("replace", FIXTURE_ID, switched_at=4_000_000_000.0)
+    assert resolver.route_for("default", session_key=key).is_builtin
+    assert log.get_metadata(key)[resolver.SNAPSHOT_FIELD]["mode"] == "builtin"
+    return log
+
+
+def _switch_keeping_cache(mode: str, provider_id: str, **extra) -> None:
+    """``set_provider`` without the cache reset it does: a live switch keeps the cache."""
+    path = loader.config_path()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["memory"]["provider"] = {"mode": mode, "id": provider_id, **extra}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    loader._invalidate_config_cache()
+
+
+def test_refreeze_moves_a_pre_switch_bot_thread_to_the_live_provider(fixture) -> None:
+    log = _pre_switch_record("dashboard:bot-old")
+    assert resolver.refreeze_snapshot("dashboard:bot-old") is True
+    stored = log.get_metadata("dashboard:bot-old")[resolver.SNAPSHOT_FIELD]
+    assert stored["mode"] == "replace" and stored["id"] == FIXTURE_ID
+    resolver.reset_snapshot_cache()
+    assert resolver.route_for("default", session_key="dashboard:bot-old").replaces
+
+
+def test_refreeze_after_a_switch_back_returns_to_crew_memory(fixture) -> None:
+    log = ConversationLog()
+    log.update_metadata("dashboard:bot-back", {"workspace": "default"})
+    set_provider("replace", FIXTURE_ID, switched_at=1.0)
+    assert resolver.route_for("default", session_key="dashboard:bot-back").replaces
+    _switch_keeping_cache("builtin", FIXTURE_ID, switched_at=2.0)
+    assert resolver.refreeze_snapshot("dashboard:bot-back") is True
+    assert resolver.route_for("default", session_key="dashboard:bot-back").is_builtin
+
+
+def test_refreeze_on_a_default_install_reads_and_writes_nothing(monkeypatch, tmp_path) -> None:
+    log = ConversationLog()
+    log.update_metadata("dashboard:plain", {"workspace": "default"})
+    path = log._path("dashboard:plain")
+    before = path.read_bytes()
+
+    def refuse(*_a, **_k):
+        raise AssertionError("refreeze read a session record on a default install")
+
+    monkeypatch.setattr(resolver, "_metadata_log", refuse)
+    assert resolver.refreeze_snapshot("dashboard:plain") is False
+    assert path.read_bytes() == before
+    assert resolver.SNAPSHOT_FIELD not in ConversationLog().get_metadata("dashboard:plain")
+
+
+def test_refreeze_updates_the_in_process_cache(fixture) -> None:
+    _pre_switch_record("dashboard:bot-cache")
+    assert resolver.refreeze_snapshot("dashboard:bot-cache")
+    # No cache reset: the next read answers the new choice.
+    assert resolver.route_for("default", session_key="dashboard:bot-cache").replaces
+
+
+def test_a_refreeze_that_cannot_be_saved_keeps_the_old_choice(fixture, monkeypatch) -> None:
+    log = _pre_switch_record("dashboard:bot-disk")
+
+    def broken(self, key, fields):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(ConversationLog, "update_metadata", broken)
+    assert resolver.refreeze_snapshot("dashboard:bot-disk") is False
+    monkeypatch.undo()
+    assert log.get_metadata("dashboard:bot-disk")[resolver.SNAPSHOT_FIELD]["mode"] == "builtin"
+    assert resolver.route_for("default", session_key="dashboard:bot-disk").is_builtin
+
+
+def test_refreeze_never_writes_over_an_unreadable_record(fixture, monkeypatch) -> None:
+    _pre_switch_record("dashboard:bot-unread")
+    writes: list[str] = []
+    monkeypatch.setattr(ConversationLog, "get_metadata_status", lambda self, key: ({}, False))
+    monkeypatch.setattr(
+        ConversationLog, "update_metadata", lambda self, key, fields: writes.append(key)
+    )
+    assert resolver.refreeze_snapshot("dashboard:bot-unread") is False
+    assert writes == []
+
+
+def test_refreeze_creates_no_record(fixture) -> None:
+    set_provider("replace", FIXTURE_ID, switched_at=1.0)
+    assert resolver.refreeze_snapshot("dashboard:nobody") is False
+    assert not ConversationLog().has_log("dashboard:nobody")
+
+
+def test_refreeze_reads_the_store_pins_again(fixture) -> None:
+    log = _pre_switch_record("dashboard:bot-pins")
+    cfg = loader.KiroCrewConfig.load()
+    cfg.memory_stores["team"] = loader.MemoryStoreConfig(provider_mode="builtin")
+    cfg.save()
+    loader._invalidate_config_cache()
+    assert resolver.refreeze_snapshot("dashboard:bot-pins")
+    stored = log.get_metadata("dashboard:bot-pins")[resolver.SNAPSHOT_FIELD]
+    assert stored["builtin_stores"] == ["team"]
+    assert resolver.route_for("team", session_key="dashboard:bot-pins") is resolver.BUILTIN_ROUTE
+    assert resolver.route_for("default", session_key="dashboard:bot-pins").replaces
+
+
+def test_a_child_started_after_a_refreeze_inherits_the_new_choice(fixture) -> None:
+    log = _pre_switch_record("dashboard:bot-parent")
+    log.update_metadata("subagent:before", {"workspace": "default"})
+    resolver.inherit_snapshot("subagent:before", "dashboard:bot-parent")
+    assert resolver.refreeze_snapshot("dashboard:bot-parent")
+    log.update_metadata("subagent:after", {"workspace": "default"})
+    resolver.inherit_snapshot("subagent:after", "dashboard:bot-parent")
+    assert resolver.route_for("default", session_key="subagent:after").replaces
+    # A child frozen in the old conversation keeps its choice.
+    assert resolver.route_for("default", session_key="subagent:before").is_builtin
+
+
+def test_a_slow_reader_cannot_undo_a_refreeze(fixture, monkeypatch) -> None:
+    _pre_switch_record("dashboard:bot-race")
+    resolver.reset_snapshot_cache()
+    # The reader reads the old record, then stalls while the refreeze lands.
+    real = ConversationLog.get_metadata_status
+    stalled = {"done": False}
+
+    def status(self, key):
+        result = real(self, key)
+        if key == "dashboard:bot-race" and not stalled["done"]:
+            stalled["done"] = True
+            assert resolver.refreeze_snapshot("dashboard:bot-race")
+        return result
+
+    monkeypatch.setattr(ConversationLog, "get_metadata_status", status)
+    resolver.session_snapshot("dashboard:bot-race")
+    monkeypatch.undo()
+    assert resolver.route_for("default", session_key="dashboard:bot-race").replaces
+
+
+def test_snapshot_is_live_follows_the_refreeze(fixture) -> None:
+    _pre_switch_record("dashboard:bot-live")
+    assert resolver.snapshot_is_live("dashboard:bot-live") is False
+    assert resolver.refreeze_snapshot("dashboard:bot-live")
+    assert resolver.snapshot_is_live("dashboard:bot-live") is True

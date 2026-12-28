@@ -846,8 +846,8 @@ none" is the single on-disk representation and a PATCH with `[]` clears it.
 (default), `replace` or `augment`; `id` names `app:<app>/<provider>`; `timeout_secs`
 (0.5 to 10, default 3) bounds the first message's wait for the provider's context.
 `memory_stores.<name>.provider_mode` (`inherit` or `builtin`) keeps one store on Crew's
-own memory. The section is live (no restart), and a change applies to new chats only:
-each chat is frozen to the choice it started with, store pins included
+own memory. The section is live (no restart), and a change applies to new chats and to a Bot
+thread's next conversation: each chat is frozen to the choice it started with, store pins included
 (`ProviderSnapshot.builtin_stores`; memory-skills-hooks.md, "Memory
 providers"). Its one writer is the owner's `PUT /api/memory/provider`, which writes
 `switched_at` and keeps `id` across a switch back to `builtin`. The generic settings

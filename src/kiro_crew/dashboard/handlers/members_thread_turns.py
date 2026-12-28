@@ -288,6 +288,9 @@ async def api_member_fresh_start(request: web.Request) -> web.Response:
         if released and outcome != "discarded":
             await asyncio.to_thread(crew_pause.rehold, name, released)
     cleared = outcome == "discarded"
+    # What the thread's record holds now; the refreeze itself ran in the discard
+    # consumer, or runs there when a queued clear lands.
+    memory_refreeze = await asyncio.to_thread(_memory_refreeze_state, key, cleared)
     # Whether the fold boundary landed in the member's own log, so the client
     # can tell "durable, survives a reload" from "this session's own fold
     # only" instead of assuming the write always lands. The CLEAR itself is
@@ -327,5 +330,28 @@ async def api_member_fresh_start(request: web.Request) -> web.Response:
             "reset_at": reset_at,
             "outcome": "cleared" if cleared else "queued",
             "reset_persisted": reset_persisted,
+            "memory_refreeze": memory_refreeze,
         }
     )
+
+
+def _memory_refreeze_state(key: str, cleared: bool) -> str:
+    """``off`` | ``live`` | ``not_live`` | ``armed``: the thread's memory choice after the press.
+
+    ``off``: no provider was ever chosen. ``armed``: the clear is queued, and the
+    refreeze runs when the discard lands. ``live``: the record holds the choice a new
+    chat would get. ``not_live``: it does not (a write failed, the thread has no
+    record yet and freezes from config on its first prompt, or a switch landed since).
+    Blocking. Never raises: a fault reads as ``not_live``.
+    """
+    from kiro_crew.memory_provider import resolver
+
+    try:
+        if not resolver.provider_configured():
+            return "off"
+        if not cleared:
+            return "armed"
+        return "live" if resolver.snapshot_is_live(key) else "not_live"
+    except Exception:  # noqa: BLE001 - see docstring
+        logger.warning("fresh-start memory choice unreadable for %s", key, exc_info=True)
+        return "not_live"
