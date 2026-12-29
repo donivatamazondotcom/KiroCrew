@@ -313,6 +313,8 @@ from kiro_crew.dashboard.chat_turn.session_reset import _consume_pending_reset  
 from kiro_crew.dashboard.chat_turn.session_reset import _owed_teardown_stops_session  # noqa: F401
 from kiro_crew.dashboard.chat_turn.session_reset import (
     _arm_pending_reset_retry,
+    _is_member_dm,
+    _refreeze_memory,
     _turn_release_session,
     _wake_pending_reset_retry,
 )
@@ -1569,6 +1571,12 @@ async def _run_chat(
 
                     # The sub-agent reports a Stop held go with the cleared conversation.
                     stop_report_hold.drop(state, slot)
+                    if _is_member_dm(slot):
+                        # kiro-cli ran /clear itself, so no discard reaches the
+                        # consumer: the Bot thread's new conversation takes the live
+                        # memory choice here. Before the save below, so a Stop during
+                        # it cannot skip it.
+                        await _refreeze_memory(slot, turn.session_key)
                     await _keep_cleared_turns(turn)
                 _replay_pending = turn._replay_pending
             elif event.kind == EVENT_AGENT_SWITCHED:
