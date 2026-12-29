@@ -1241,6 +1241,18 @@ def _run_session_status(args: dict[str, Any], ctx: ToolContext) -> str:
     for row in rows:
         target = str(row.get("target", ""))
         status = str(row.get("status", ""))
+        if row.get("source") == "bot_creator":
+            bot = str(row.get("bot", ""))
+            if status == "refused":
+                status_lines.append(
+                    f"  \u26d4 `{target}` (Bot {bot}) \u2014 refused: {row.get('code', '')}"
+                )
+            else:
+                status_lines.append(
+                    f"  \U0001f4ed `{target}` (Bot {bot}) \u2014 closed; run "
+                    f"`kirocrew agent open-thread {bot}` before you send"
+                )
+            continue
         if status == "closed":
             closed_at = row.get("closed_at")
             when = f" at {_closed_at_display(closed_at)}" if closed_at else ""

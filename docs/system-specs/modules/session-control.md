@@ -279,7 +279,7 @@ The MCP tool writes `released` on an `idle` or `queued` row's line, never on a
 process exists.
 
 The row's `status` separates `working` / `queued` / `idle` / `closed` / `lost` /
-`unknown`. For a live row, `running` means the session still owns current execution,
+`unknown` / `refused`. For a live row, `running` means the session still owns current execution,
 not only a model turn: `activity` is a closed list naming `turn`, `admission`,
 `subagents`, `subagents_queued`, `workflow`, `synthesis`, `preparing`, `compaction`,
 `background_job`, `automation`, or `unknown`; `turn` is the actual model-turn fact,
@@ -3506,7 +3506,9 @@ Bot-thread mode: such a target never falls through to the manager or the chain.
 `send`, `read`, `summary`, `status` and `close` for the creator, `send` for the
 child, both only between each Bot's DM-bound thread, with both sides'
 `member_id` and `memory_store` live and the child's `kiro_agent` on
-`agent.child_bot_agents`.
+`agent.child_bot_agents`. `session_status` also lists the creator's Bots, each row
+with `bot`. One the caller may not reach reads `refused` with its `code`, and one
+with no open thread reads `closed` (`source: bot_creator`).
 
 - **Writes.** The gateway records an entry after `intent` and `record` on
   `/api/internal/bot-creators` (strict internal, attested Bot thread). Each entry

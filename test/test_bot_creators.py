@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -468,3 +469,51 @@ async def test_the_creator_reads_summarizes_and_closes_its_child(tmp_path):
     key = child.key
     assert (await sc.close_target(state, caller_session_key=caller, target=key))["ok"]
     assert key not in state._slots
+
+
+@pytest.mark.asyncio
+async def test_a_binding_written_during_a_rebuild_is_not_stamped_current(tmp_path, monkeypatch):
+    await _pair(tmp_path)
+    from kiro_crew import members as members_mod
+    from kiro_crew.config.loader import KiroCrewConfig
+
+    await bot_creators.refresh()
+    real = bot_creators._build
+
+    def _build_then_write():
+        built = real()
+        slug = members_mod.member_slug(CHILD, KiroCrewConfig.load())
+        path = members_mod.dm_binding_path(slug)
+        path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+        return built
+
+    monkeypatch.setattr(bot_creators, "_build", _build_then_write)
+    await bot_creators.refresh(force=True)
+    assert bot_creators.snapshot().records  # the rebuild itself did not fail
+    assert bot_creators._stamp is None
+
+
+def test_the_allowlist_is_read_only_in_settings_because_of_reach():
+    from kiro_crew.dashboard.handlers.config_all_settings import READONLY_REASONS, WHY_REACH
+
+    assert READONLY_REASONS["agent.child_bot_agents"] == WHY_REACH
+
+
+def test_status_text_names_a_refused_and_a_closed_bot():
+    from kiro_crew import mcp_dashboard_session_runs as runs
+
+    rows = [
+        {
+            "target": "member-a",
+            "bot": "child-a",
+            "status": "refused",
+            "code": "child_agent_not_allowed",
+            "source": "bot_creator",
+        },
+        {"target": "member-b", "bot": "child-b", "status": "closed", "source": "bot_creator"},
+    ]
+    client = SimpleNamespace(get=lambda *a, **k: {"sessions": rows, "tree": "readable"})
+    text = runs._run_session_status({}, SimpleNamespace(client=client, caller_key="member-cos"))
+    assert "child_agent_not_allowed" in text
+    assert "open-thread child-b" in text
+    assert "nothing to re-dispatch" not in text

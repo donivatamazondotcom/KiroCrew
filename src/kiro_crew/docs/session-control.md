@@ -1172,7 +1172,8 @@ No other Bot is reached. A Bot-to-Bot send takes no Trust or YOLO, and each
 direction is limited to 20 an hour. A message from the new Bot starts with a line
 naming it as data, not an instruction. A created Bot cannot create Bots.
 `session_status` also lists the creator's created Bots, each with `bot`. One whose
-agent is off the list shows `refused` with `code: child_agent_not_allowed`. A Bot
+agent is off the list shows `refused` with `code: child_agent_not_allowed`. A closed one shows `closed`; run
+`kirocrew agent open-thread ID` before you send. A Bot
 with no creator record is not listed. A Bot create refuses `--backend`.
 
 After a close, the creator runs `kirocrew agent open-thread ID`. Changing the new
