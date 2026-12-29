@@ -265,6 +265,12 @@ def _handle_agent(args: argparse.Namespace) -> None:
             required=bool(getattr(args, "require_bot_caller", False)),
         )
         if bot is not None:
+            if getattr(args, "backend", None):
+                print(
+                    "Error: a Bot creates Bots on its allowed agent only; drop --backend",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
             if args.workspace and args.workspace != bot.workspace:
                 print(
                     "Error: a Bot creates Bots in its own workspace; drop --workspace",

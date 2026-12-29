@@ -517,3 +517,25 @@ async def test_fresh_start_keeps_reach_and_pending_wakes(tmp_path, restarted):
     assert bot_creators.reaches(creator, child, "read")
     assert bot_creators.reaches(child, creator, "send")
     assert creator.key in mate_thread_wakes._pending(state)
+
+
+@pytest.mark.asyncio
+async def test_a_bot_create_refuses_a_backend(tmp_path, monkeypatch):
+    state, creator = _setup(tmp_path)
+    async with _Gateway(state, monkeypatch) as gateway:
+        gateway.call_as(creator)
+        assert await gateway.cli(*CREATE, "--backend", "claude") == 1
+    assert CHILD not in _agents()
+
+
+@pytest.mark.asyncio
+async def test_the_cli_takes_the_gateways_mode_without_judging_it(tmp_path, monkeypatch):
+    from kiro_crew import approval_mode_policy
+
+    state, creator = _setup(tmp_path)
+    monkeypatch.setattr(bot_creators, "child_approval_mode", lambda: "trust")
+    monkeypatch.setattr(approval_mode_policy, "session_mode_permitted", lambda mode: False)
+    async with _Gateway(state, monkeypatch) as gateway:
+        gateway.call_as(creator)
+        assert await gateway.cli(*CREATE) == 0
+    assert _agents()[CHILD].approval_mode == "trust"
