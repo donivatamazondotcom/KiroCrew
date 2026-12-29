@@ -18,7 +18,6 @@ import hashlib
 import hmac
 import json
 import logging
-import os
 import threading
 import time
 from collections.abc import Mapping
@@ -28,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from kiro_crew import members as members_mod
+from kiro_crew import platform_compat
 from kiro_crew.atomic_write import atomic_write
 from kiro_crew.config.loader import KiroCrewConfig, _config_fingerprint
 from kiro_crew.config.paths import config_dir
@@ -180,15 +180,11 @@ def _rewrite(edit) -> None:
     """Apply *edit* to the file's ``bots`` map under a file lock. Blocking."""
     path = record_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(f"{path}.lock", os.O_RDWR | os.O_CREAT, 0o600)
-    try:
-        with file_lock(fd, required=True):
-            bots = _read_raw()
-            if edit(bots):
-                document = {"version": RECORD_VERSION, "bots": bots}
-                atomic_write(path, json.dumps(document, indent=2) + "\n", fsync=True, mode=0o600)
-    finally:
-        os.close(fd)
+    with platform_compat.open_lock_file(Path(f"{path}.lock")) as fd, file_lock(fd, required=True):
+        bots = _read_raw()
+        if edit(bots):
+            document = {"version": RECORD_VERSION, "bots": bots}
+            atomic_write(path, json.dumps(document, indent=2) + "\n", fsync=True, mode=0o600)
 
 
 def write_entry(entry: Entry) -> None:
