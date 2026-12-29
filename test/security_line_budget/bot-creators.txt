@@ -1,0 +1,2 @@
++1
+bot_creators.json joins the write-protected home paths, beside config.json.
