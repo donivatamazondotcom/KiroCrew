@@ -1106,7 +1106,7 @@ _LISTINGS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "session_close",
-        "description": "Close another session — the same thing as pressing the ✕ on that tab. "
+        "description": "A Bot also reaches the Bots it created. Close another session — the same thing as pressing the ✕ on that tab. "
         "The conversation is archived to history (session_revive brings it back); "
         "this is NOT a permanent delete, but it does dismiss the live tab and, "
         "if the target is mid-turn, cancels that turn first and discards its "
@@ -1206,7 +1206,7 @@ _LISTINGS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "session_send",
-        "description": "Send a message into another session — the way to seed a session "
+        "description": "A Bot also reaches the Bots it created. Send a message into another session — the way to seed a session "
         "you just created with session_create, answer a question it "
         "raised, or correct it while it works. An idle target starts a "
         "turn on your message straight away. A BUSY target queues it for "
@@ -1407,7 +1407,7 @@ _LISTINGS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "session_status",
-        "description": "List the sessions YOU stood up and what each one is doing right "
+        "description": "A Bot also sees here the Bots it created. List the sessions YOU stood up and what each one is doing right "
         "now — the roster a conductor patrols. Each live row's `activity` "
         "names its turn, turn admission, running or queued sub-agents, workflow, "
         "synthesis, "
@@ -1549,7 +1549,7 @@ _LISTINGS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "session_read_message",
-        "description": "Read the tail of another session's transcript, plus whether it is still "
+        "description": "A Bot also reaches the Bots it created. Read the tail of another session's transcript, plus whether it is still "
         "working. Use it to watch a peer session's progress: `wait`, then read — "
         "pass the ``next_since`` from the previous read back as ``since`` "
         "and you get only what arrived in between, so a poll loop does not re-read "
@@ -1585,7 +1585,7 @@ _LISTINGS: tuple[dict[str, Any], ...] = (
     },
     {
         "name": "session_summary",
-        "description": "Read another session's intent summary: the short digest the dashboard's "
+        "description": "A Bot also reaches the Bots it created. Read another session's intent summary: the short digest the dashboard's "
         "summary panel shows (each goal with its status, progress and next steps, "
         "plus recurring project notes), and whether the session is still working. "
         "Use it on a patrol cycle to learn what a peer is doing without paging its "

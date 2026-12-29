@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from kiro_crew.config.loader import KiroCrewConfig
 from kiro_crew.crew_log import emit as crew_log_emit
 from kiro_crew.crew_log.session_tree_projection import projection
+from kiro_crew.dashboard import bot_creators
 from kiro_crew.dashboard.chat_delivery import sanitize_outbound
 from kiro_crew.dashboard.chat_persistence import _TRANSIENT_ROLES as _PERSISTENCE_TRANSIENT_ROLES
 from kiro_crew.dashboard.chat_persistence import _recent_session_slot_name
@@ -552,9 +553,11 @@ async def created_session_status(
     # (`_created_by`, not workspace), so it is not the workspace-boundary read --
     # that is `resolvable_keys`, built below AFTER the last suspension in this verb.
     live_children = broadcast_audience(state, caller_key)
+    # A Bot's own thread also lists the Bots it created, open or not.
+    bot_children = bot_creators.children_of(state.get_slot(caller_key))
 
     rows: list[dict[str, Any]] = []
-    roster = set(tree_children) | set(history_children) | set(live_children)
+    roster = set(tree_children) | set(history_children) | set(live_children) | set(bot_children)
     # The UNION cut is its own fact, with its own field and its own count. It must
     # not be signalled by degrading ``history_state``, which describes the
     # transcript scan alone: a union cut is not a read fault in any source, so that
@@ -628,8 +631,39 @@ async def created_session_status(
             ownership_fenced=ownership_fenced,
         )
     }
+    bot_refused: dict[str, str] = {}
+    for key, (_name, allowed) in bot_children.items():
+        if state.get_slot(key) is None:
+            if not allowed:
+                bot_refused[key] = bot_creators.CHILD_AGENT_NOT_ALLOWED
+            continue
+        try:
+            authorize_target(
+                state,
+                caller_session_key=caller_session_key,
+                target=key,
+                operation="status",
+                skip_enabled_check=True,
+                precomputed_ownership_fenced=ownership_fenced,
+            )
+        except SessionControlError as exc:
+            bot_refused[key] = exc.code
+        else:
+            resolvable_keys.add(key)
     for key in retained:
         slot = state.get_slot(key)
+        if key in bot_children and (slot is None or key in bot_refused):
+            code = bot_refused.get(key)
+            rows.append(
+                {
+                    "target": key,
+                    "bot": bot_children[key][0],
+                    "status": "refused" if code else "closed",
+                    **({"code": code} if code else {}),
+                    "source": "bot_creator",
+                }
+            )
+            continue
         from_tree = key in tree_children
         from_history = key in history_children
         sources = [
@@ -715,6 +749,7 @@ async def created_session_status(
         steer_receipts = deferred_steer.receipts(slot)
         row = {
             "target": key,
+            **({"bot": bot_children[key][0]} if key in bot_children else {}),
             "title": _bounded_status_title(slot.display_title),
             "status": (
                 "working"

@@ -300,7 +300,7 @@ def _refresh_sync(force: bool) -> None:
             _snapshot, _stamp = Snapshot(), None
             return
         _snapshot = built
-        _stamp = after if before[:3] == after[:3] else None
+        _stamp = after if before == after else None
 
 
 async def refresh(*, force: bool = False) -> None:
@@ -373,6 +373,19 @@ def refusal(caller_slot: Any, target_slot: Any, operation: str) -> str | None:
 
 def reaches(caller_slot: Any, target_slot: Any, operation: str) -> bool:
     return refusal(caller_slot, target_slot, operation) is None
+
+
+def children_of(caller_slot: Any) -> dict[str, tuple[str, bool]]:
+    """The Bots *caller_slot* created: thread key to (name, agent still allowed)."""
+    snap = _snapshot
+    caller = _own_thread_bot(snap, caller_slot)
+    if not caller:
+        return {}
+    return {
+        key: (name, snap.bots[name].kiro_agent in snap.allowlist)
+        for name in snap.records
+        if _paired(snap, caller, name) and (key := snap.threads.get(name))
+    }
 
 
 def is_child_of(sender_slot: Any, target_slot: Any) -> str:

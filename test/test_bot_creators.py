@@ -261,6 +261,7 @@ async def test_reach_reads_no_sel_and_survives_a_fresh_start(tmp_path, monkeypat
 @pytest.mark.asyncio
 async def test_an_unchanged_snapshot_is_not_rebuilt(tmp_path, monkeypatch):
     await _pair(tmp_path)
+    await bot_creators.refresh()
     monkeypatch.setattr(bot_creators, "_build", lambda: pytest.fail("rebuilt with nothing changed"))
     await bot_creators.refresh()
 
@@ -425,3 +426,45 @@ async def test_a_creator_made_again_reaches_nothing(tmp_path):
 
         bot_creators.require_creator(KiroCrewConfig.load(), creator, CHILD)
     assert exc.value.code == "not_creator"
+
+
+# ── The verbs as the tools run them ──────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_status_lists_a_created_bot_open_refused_or_closed(tmp_path):
+    state, creator, child = await _pair(tmp_path)
+
+    async def _row():
+        await bot_creators.refresh()
+        answer = await sc.created_session_status(state, caller_session_key=key_of(creator))
+        return [r for r in answer["sessions"] if r["target"] == child.key]
+
+    [row] = await _row()
+    assert (row["bot"], row["status"]) == (CHILD, "idle")
+    write_config(child_agent="something-else")
+    [row] = await _row()
+    assert (row["status"], row["code"]) == ("refused", "child_agent_not_allowed")
+    assert "title" not in row
+    write_config()
+    del state._slots[child.key]
+    [row] = await _row()
+    assert row["status"] == "closed"
+
+
+@pytest.mark.asyncio
+async def test_status_lists_no_bot_this_one_did_not_create(tmp_path):
+    state, creator, child = await _pair(tmp_path)
+    answer = await sc.created_session_status(state, caller_session_key=key_of(child))
+    assert answer["sessions"] == []
+
+
+@pytest.mark.asyncio
+async def test_the_creator_reads_summarizes_and_closes_its_child(tmp_path):
+    state, creator, child = await _pair(tmp_path)
+    caller = key_of(creator)
+    assert sc.read_messages(state, caller_session_key=caller, target=child.key)["ok"]
+    assert (await sc.read_summary(state, caller_session_key=caller, target=child.key))["ok"]
+    key = child.key
+    assert (await sc.close_target(state, caller_session_key=caller, target=key))["ok"]
+    assert key not in state._slots
