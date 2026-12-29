@@ -449,7 +449,8 @@ async def test_a_creator_remade_during_the_settle_wait_continues_nothing(
         gateway.call_as(creator)
         assert await gateway.cli("resume", CHILD) == 0
     assert dispatched == []
-    assert "Still paused" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Still paused" in out and "held for the maintainer: 0" in out
     rec = crew_pause.record(child.key)
     assert rec["paused_by"] == CREATOR and child.key in rec["stopped"]
 
