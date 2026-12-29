@@ -419,35 +419,39 @@ async def test_a_continuation_refused_at_dispatch_is_held_again_and_counted(rout
 
 
 @pytest.mark.asyncio
-async def test_the_route_recheck_refuses_once_the_creator_is_gone(
+async def test_a_creator_remade_during_the_settle_wait_continues_nothing(
     tmp_path, monkeypatch, capsys, _stops
 ):
+    """The creator is re-made while its Resume waits; nothing refreshes the snapshot
+    for it, so only the hand-back's own refresh lets the dispatch re-check see it."""
     from dataclasses import replace
 
     from kiro_crew.dashboard import chat_handlers
-    from kiro_crew.dashboard.handlers import crew_pause as handler
+    from kiro_crew.dashboard import state as dash_state
 
     state, creator, child = await _gateway_pair(tmp_path)
     crew_pause.pause(child.key, [], [child.key], by=CREATOR)
-    seen = {}
-    real = handler.resume_root
+    dispatched: list[str] = []
 
-    async def _resume_root(_state, root, **kw):
-        check = kw["before_dispatch"]
-        check()  # the creator still reaches it
+    async def _continue(_state, slot, **kw):
+        kw["before_dispatch"]()
+        dispatched.append(slot.key)
+        return "resumed"
+
+    async def _load_window_then_remake(_slot):
+        # No refresh here: the file changes under a snapshot the route already read.
         entry = bot_creators.load_records()[CHILD]
-        bot_creators.write_entry(replace(entry, creator_memory_store="s-remade"))
-        await bot_creators.refresh(force=True)
-        with pytest.raises(chat_handlers.SlotContinueRefusal) as exc:
-            check()
-        seen["code"] = exc.value.code
-        return await real(_state, root, **kw)
+        bot_creators.write_entry(replace(entry, creator_memory_store="s-remade-creator"))
 
-    monkeypatch.setattr(handler, "resume_root", _resume_root)
+    monkeypatch.setattr(chat_handlers, "continue_slot_turn", _continue)
+    monkeypatch.setattr(dash_state, "load_window_off_loop", _load_window_then_remake)
     async with _Gateway(state, monkeypatch) as gateway:
         gateway.call_as(creator)
-        await gateway.cli("resume", CHILD)
-    assert seen["code"] == "not_creator"
+        assert await gateway.cli("resume", CHILD) == 0
+    assert dispatched == []
+    assert "Still paused" in capsys.readouterr().out
+    rec = crew_pause.record(child.key)
+    assert rec["paused_by"] == CREATOR and child.key in rec["stopped"]
 
 
 @pytest.mark.asyncio

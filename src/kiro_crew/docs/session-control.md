@@ -1180,7 +1180,8 @@ with no creator record is not listed. A Bot create refuses `--backend`.
 
 Pause is the new Bot's Profile card Pause: its turn and its workers' turns stop, and
 its messages, Heartbeat and schedules wait. Its chat gets a row naming the Bot that
-paused it. A Bot resumes only a pause it made (`not_pauser` otherwise), and its Resume
+paused it. A Bot's pause of a Bot you already paused stays yours: no new row, and the
+Bot is told it was already paused. A Bot resumes only a pause it made (`not_pauser` otherwise), and its Resume
 continues the stopped turns as an agent, with no Trust or YOLO. A message restored
 after a restart waits for your Resume on the card (`paused: true`,
 `held_for_maintainer`). You can Resume any pause from the card.
