@@ -3,3 +3,4 @@
 # The range <base commit>..<branch> is applied with git am.
 picker-extra-roots https://github.com/donivatamazondotcom/KiroCrew.git feat/picker-extra-roots 48de418a
 fresh-start-memory https://github.com/donivatamazondotcom/KiroCrew.git doniv/feature/fresh-start-memory a82acd31
+bot-manages-bots https://github.com/donivatamazondotcom/KiroCrew.git doniv/feature/bot-manages-bots a82acd31
