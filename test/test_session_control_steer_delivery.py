@@ -393,7 +393,9 @@ def test_the_post_rpc_regate_warms_the_config_first():
     On a cold cache `authorize_target` runs `KiroCrewConfig.load()` on the loop, and the
     top-of-function warm is voided by the steer RPC. Asserted on source order.
     """
-    send = inspect.getsource(sc.send_to_target)
+    from kiro_crew.dashboard.session_control_parts import session_messaging
+
+    send = inspect.getsource(session_messaging._send_to_target)
     rpc_at = send.index("_peer(steer=True,")
     regate_at = send.index("regated = authorize_target(")
     warm_at = send.index("await prewarm_enabled_check()", rpc_at)
