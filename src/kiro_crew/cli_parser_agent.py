@@ -1369,6 +1369,15 @@ def register_agent_parser(sub: _Commands) -> None:
             "codex, ...); omitted, it inherits the harness Settings names for crew agents"
         ),
     )
+    agent_create.add_argument(
+        "--require-bot-caller",
+        action="store_true",
+        help="Create only from a Bot's own chat, recorded as its creator; else create nothing",
+    )
+    agent_open = agent_sub.add_parser(
+        "open-thread", help="From a Bot's chat, reopen the chat of a Bot it created"
+    )
+    agent_open.add_argument("name", help="Agent name of the created Bot")
     agent_update = agent_sub.add_parser("update", help="Update a Kiro Crew agent")
     agent_update.add_argument("name", help="Agent name to update")
     agent_update.add_argument("--kiro-agent", help="New kiro agent name")

@@ -254,9 +254,27 @@ def _handle_agent(args: argparse.Namespace) -> None:
             sys.exit(1)
         args.name, display_name = keyed.key, keyed.display_name
         _kiro_agent_or_exit(args.kiro_agent)
+        from kiro_crew.cli_agent_bot import ask_intent, finish_create
         from kiro_crew.mate_config import start_template_refusal
 
-        template_refusal = start_template_refusal(args.kiro_agent, args.name)
+        # From a Bot's own thread the gateway sets the workspace and mode, and the
+        # agent is one it allows, so the built-in-template rule does not apply.
+        bot = ask_intent(
+            args.name,
+            args.kiro_agent,
+            required=bool(getattr(args, "require_bot_caller", False)),
+        )
+        if bot is not None:
+            if args.workspace and args.workspace != bot.workspace:
+                print(
+                    "Error: a Bot creates Bots in its own workspace; drop --workspace",
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            args.workspace = bot.workspace
+        template_refusal = (
+            None if bot is not None else start_template_refusal(args.kiro_agent, args.name)
+        )
         if template_refusal:
             print(f"Error: {template_refusal}", file=sys.stderr)
             sys.exit(1)
@@ -309,6 +327,8 @@ def _handle_agent(args: argparse.Namespace) -> None:
             display_name=display_name,
             model=model,
             acp_backend=acp_backend,
+            # In the first save, so a child's mode is never empty (empty opens in trust).
+            approval_mode=bot.approval_mode if bot is not None else "",
             # `kirocrew agent create` supplies no avatar, so default to the same
             # name-seeded ICON the UI posts rather than the trait ghost a missing
             # override renders as. Seeded from the shown name
@@ -360,6 +380,10 @@ def _handle_agent(args: argparse.Namespace) -> None:
             print(f"Model: {created.model}")
         if created.acp_backend:
             print(f"Harness: {created.acp_backend}")
+        if bot is not None:
+            # No own file: the child stays on the agent its creator named.
+            finish_create(args.name, args.kiro_agent, bot)
+            return
         # The same eager copy the create route runs, so a crewmate made here
         # chats on the conductor and hands its work to its worker.
         from kiro_crew.mate_config import MateConfigError, adopt_own_file
@@ -557,6 +581,11 @@ def _handle_agent(args: argparse.Namespace) -> None:
         if not cleaned:
             sys.exit(1)
 
+    elif action == "open-thread":
+        from kiro_crew.cli_agent_bot import open_thread
+
+        open_thread(args.name)
+
     elif action == "reset-model":
         _agent_reset_model(args)
 
@@ -570,7 +599,7 @@ def _handle_agent(args: argparse.Namespace) -> None:
         # exit 2, the argparse convention, so a script does not read 0 after a
         # typo.
         print(
-            "Usage: kirocrew agent {list|create|update|delete|pin|validate|reset-model}",
+            "Usage: kirocrew agent {list|create|update|delete|open-thread|pin|validate|reset-model}",
             file=sys.stderr,
         )
         sys.exit(2)
@@ -582,6 +611,7 @@ _LEFTOVER_FAILED = {
     "goal check-in": "the goal check-ins",
     "worktree": "the worktrees",
     "private template copy": "the private template copy",
+    "creator record": "the creator record",
 }
 
 
