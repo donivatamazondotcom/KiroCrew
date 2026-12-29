@@ -304,6 +304,10 @@ kirocrew agent update oncall --backend=
 kirocrew agent delete oncall
 ```
 
+Run from a Bot's own chat, `create` also records that Bot as the creator and
+opens the new Bot's chat; see [Bots that create
+Bots](session-control.md#bots-that-create-bots).
+
 `--backend` (on `create` and `update`) pins the agent harness the Bot's own
 chat and its workers run on (`agents.<name>.acp_backend`), and `--backend=`
 clears the pin so the Bot inherits the harness Settings names for Bots again.

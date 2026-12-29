@@ -3498,6 +3498,30 @@ Closing a remote item (RFC §5c): after a write that closes a crew-bound item, t
 
 The read row of an item with retired bindings adds `redispatch_due` (open and unbound), `retired_crews` and `close_pending` (its retired slots not yet closed), compact rows included. The redispatch is the conductor's own `session_create(work_item=)`, so it needs a turn the owner sent, as every crew create does: a patrol wake shows `redispatch_due` and cannot place. Placement skips every crew in `retired_crews`, and its reply carries `previous_branch`, the retired worker's last pushed branch, for the seed; the conductor names a new branch, so two workers never push to one. The peer half (replacing a closed worker on the same crew, removing an empty `hub:` mailbox list) is wave 8b.
 
+## Bot creator reach
+
+`dashboard/bot_creators.py` holds which Bot created which, in
+`<crew home>/bot_creators.json`, and answers `_outside_reach` for every target in
+Bot-thread mode: such a target never falls through to the manager or the chain.
+`send`, `read`, `summary`, `status` and `close` for the creator, `send` for the
+child, both only between each Bot's DM-bound thread, with both sides'
+`member_id` and `memory_store` live and the child's `kiro_agent` on
+`agent.child_bot_agents`.
+
+- **Writes.** The gateway records an entry after `intent` and `record` on
+  `/api/internal/bot-creators` (strict internal, attested Bot thread). Each entry
+  carries a MAC under a subkey of the SEL trust root, so it does not survive a
+  move to another host, and a plain edit is dropped on load. The delete teardown
+  removes it. The file is on the sandbox's read-only leaves; with the sandbox off
+  a shell that can read the trust-root key can forge an entry.
+- **Reads.** The fence does no IO. `prewarm_enabled_check` refreshes a snapshot
+  that rebuilds only when the record file, the config or a child's `dm.json`
+  changed.
+- **Sends.** `send_to_target` queues a Bot-to-Bot send (never a steer), marks it
+  outside text, refuses a broadcast and caps each (sender, target) pair at 20 an
+  hour. A child's message gets a `[Message from Bot …]` line, and the same shape
+  in any peer-sent body is neutralized.
+
 ## Configuration
 
 `agent.session_manager_chain` (bool, default **false**) lets a fenced caller reach
