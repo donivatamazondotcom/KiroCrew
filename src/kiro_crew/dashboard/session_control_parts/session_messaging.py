@@ -459,7 +459,11 @@ async def _send_to_target(
     # reservation below, so parallel sends cannot pass the cap.
     bot_line = ""
     caller_slot = state.get_slot(caller_key) if caller_key else None
-    if bot_creators.is_bot_thread(slot) and bot_creators.is_bot_thread(caller_slot):
+    if (
+        caller_slot is not None
+        and bot_creators.is_bot_thread(slot)
+        and bot_creators.is_bot_thread(caller_slot)
+    ):
         deny = _deny_factory(
             caller_session_key=caller_session_key, operation="send", target=slot.key
         )

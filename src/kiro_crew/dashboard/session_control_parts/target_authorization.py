@@ -1278,17 +1278,17 @@ def authorize_target(
         # without config, and the inline path keeps the three-way wording since
         # it is already reading config anyway.
         if bot_creators.is_bot_thread(slot):
-            why = bot_creators.refusal(state.get_slot(caller_key), slot, operation)
-            if why == bot_creators.CHILD_AGENT_NOT_ALLOWED:
+            bot_why = bot_creators.refusal(state.get_slot(caller_key), slot, operation)
+            if bot_why == bot_creators.CHILD_AGENT_NOT_ALLOWED:
                 raise deny(
                     "the agent this Bot's child runs is not on agent.child_bot_agents",
-                    why,
+                    bot_why,
                 )
-            if why == bot_creators.NOT_MANAGER:
+            if bot_why == bot_creators.NOT_MANAGER:
                 raise deny(
                     "a Bot does not manage the Bot it created: it cannot be handed over, "
                     "adopted or released",
-                    why,
+                    bot_why,
                 )
         fence_reason = _not_creator_reason(
             state, caller_key, caller_slot, precomputed_ownership_fenced
