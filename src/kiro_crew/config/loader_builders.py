@@ -966,6 +966,7 @@ def _agent_section_fields(agent_data: dict) -> AgentConfig:
         orchestrator_memory=section.read("orchestrator_memory", _safe_bool),
         # Default false: a missing key and a malformed one both leave it off.
         session_manager_chain=section.read("session_manager_chain", _safe_bool),
+        child_bot_agents=section.get("child_bot_agents"),
         peer_steer_loss_recovery=section.read("peer_steer_loss_recovery", _safe_bool),
         # Default true preserves the zero-configuration member-dispatch
         # grant (today's behaviour) for a MISSING key. A present-but-

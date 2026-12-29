@@ -1256,6 +1256,15 @@ class AgentConfig:
             "closing the conductor hands its workers to the lead. Off by default.",
         ),
     )
+    child_bot_agents: list[str] = field(
+        default_factory=list,
+        metadata=_meta(
+            "Child Bot agents",
+            "Agent names a Bot may create other Bots with. A Bot reaches a Bot it "
+            "created only while that Bot still runs one of these. Empty by default: "
+            "Bots cannot create Bots.",
+        ),
+    )
     peer_steer_loss_recovery: bool = field(
         default=False,
         metadata=_meta(
@@ -1508,6 +1517,8 @@ class AgentConfig:
         from kiro_crew.agent_spec_pins import coerce_spec_pins
 
         self.spec_pins = coerce_spec_pins(self.spec_pins)
+        names = self.child_bot_agents if isinstance(self.child_bot_agents, list) else []
+        self.child_bot_agents = [n for n in names if isinstance(n, str) and n]
         # Same defensive TYPE coercion for the DeepSeek provider-key map. What its
         # names and values may BE is refused at spawn, by name -- see
         # coerce_deepseek_env.

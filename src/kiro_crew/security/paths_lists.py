@@ -1026,6 +1026,7 @@ _WRITE_PROTECTED_HOME_PATHS: list[str] = [
     for leaf in (
         "config.json",
         "config.local.json",
+        "bot_creators.json",
         "subagents",
         "app-agent-launch",
         "update_next_start.json",

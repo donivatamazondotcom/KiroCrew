@@ -613,6 +613,9 @@ _CREW_READONLY_LEAVES: tuple[str, ...] = (
     # carries no setting, and the vector-memory publish takes it from wherever it runs.
     "config.json",
     "config.local.json",
+    # Which Bot created which (``dashboard.bot_creators``): an input to what one Bot
+    # may do to another, written only by the gateway and the delete teardown.
+    "bot_creators.json",
     # The cron job store. A record decides what runs on a schedule, under which
     # session key and with which approval mode, and the running gateway loads a
     # changed file on its next tick, so a sandboxed writer could schedule work of
@@ -1353,6 +1356,9 @@ _CREW_CHILD_READABLE_LEAVES: tuple[str, ...] = (
     # refuses.
     "config.json",
     "config.local.json",
+    # Which Bot created which: names and ids, no credential. The seal above is
+    # about the write.
+    "bot_creators.json",
     # The crew webview template directory. Holds no credential and is no input to an
     # authorization decision an in-sandbox process makes: a template decides how a
     # published panel is laid out, never who may publish one, and every reader runs

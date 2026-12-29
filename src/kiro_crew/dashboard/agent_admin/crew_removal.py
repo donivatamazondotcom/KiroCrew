@@ -383,7 +383,7 @@ async def _remove_member_leftovers(
     ``(outcome, kind, detail)`` per thing touched: *outcome* is ``"removed"``,
     ``"kept"`` (a worktree :func:`remove_crewmate_worktrees` keeps on purpose) or
     ``"failed"``; *kind* is ``"avatar"``, ``"goal check-in"``, ``"thread session"``,
-    ``"pause"``, ``"worktree"`` or ``"private template copy"``; *detail* names the item,
+    ``"pause"``, ``"worktree"``, ``"private template copy"`` or ``"creator record"``; *detail* names the item,
     empty for a failure.
     """
     report: list[tuple[str, str, str]] = []
@@ -407,6 +407,17 @@ async def _remove_member_leftovers(
         if jobs is None:
             report.append(("failed", "goal check-in", ""))
         report.extend(("removed", "goal check-in", job) for job in jobs or ())
+
+    try:
+        # Kept, a record would sit inert; its identities never match a re-made Bot.
+        from kiro_crew.dashboard import bot_creators
+
+        await _drained_to_thread(bot_creators.remove_entry, name)
+    except Exception:
+        logger.warning(
+            "crew delete: could not remove the creator record of %r", name, exc_info=True
+        )
+        report.append(("failed", "creator record", ""))
 
     # A Bot's pause is keyed by its slug-derived thread keys, the ones
     # :func:`_destroy_member_thread_sessions` names: kept, a Bot re-made under
