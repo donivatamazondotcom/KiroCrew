@@ -2,3 +2,4 @@
 # Format: <name> <git repo URL> <branch> <base commit>
 # The range <base commit>..<branch> is applied with git am.
 picker-extra-roots https://github.com/donivatamazondotcom/KiroCrew.git feat/picker-extra-roots 48de418a
+fresh-start-memory https://github.com/donivatamazondotcom/KiroCrew.git doniv/feature/fresh-start-memory a82acd31
