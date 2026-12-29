@@ -26,8 +26,9 @@ from bot_creators_helpers import (  # noqa: F401 -- the autouse fixture register
 from chat_test_helpers import _make_state
 from session_control_helpers import _busy
 
-from kiro_crew import cli_agent_bot, members
+from kiro_crew import cli_agent_bot
 from kiro_crew import mate_config_migration as migration
+from kiro_crew import members
 from kiro_crew.cli import main
 from kiro_crew.config.loader import KiroCrewConfig
 from kiro_crew.dashboard import bot_creators

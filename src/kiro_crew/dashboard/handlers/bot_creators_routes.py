@@ -1,8 +1,10 @@
 """``/api/internal/bot-creators``: a Bot's create of another Bot, seen by the gateway.
 
 ``intent`` before the create, ``record`` after it, ``open`` to reopen a recorded
-child's thread. Internal-secret callers only, and a Bot's own thread must attest
-its session key. The rules live in :mod:`kiro_crew.dashboard.bot_creators`.
+child's thread, ``pause`` and ``resume`` to pause and resume it with the Bot Profile
+card's own pause (kirodotdev/KiroCrew#62383). Internal-secret callers only, and a
+Bot's own thread must attest its session key. The rules live in
+:mod:`kiro_crew.dashboard.bot_creators`.
 """
 
 from __future__ import annotations
@@ -142,6 +144,95 @@ async def api_bot_creators_record(request: web.Request) -> web.Response:
         return _refuse(exc.message, exc.code, exc.status)
     thread, reason = await _open_thread(request, call)
     return web.json_response({"ok": True, "thread": thread, "reason": reason})
+
+
+_REFUSAL_TEXTS = {
+    bot_creators.NOT_CREATOR: "only the Bot that created this Bot may do this",
+    bot_creators.CHILD_AGENT_NOT_ALLOWED: (
+        "the agent this Bot's child runs is not on agent.child_bot_agents"
+    ),
+}
+
+#: Answer fields that name the child's helpers: a creator gets their count only,
+#: because it has no reach to them.
+_KEY_LISTS = ("stopped", "not_stopped", "failed", "held_for_maintainer")
+
+
+async def _creator_on_child(request: web.Request, operation: str) -> tuple[_Call, Any]:
+    """The checked call and the child's open thread, or raise the refusal."""
+    call = await _read(request)
+    _require_bot_thread(call)
+    # A fresh gateway has built no snapshot yet: this verb may be the first call.
+    await bot_creators.refresh()
+    key = bot_creators.snapshot().threads.get(call.name, "")
+    child = call.state.get_slot(key) if key else None
+    if child is None:
+        raise bot_creators.BotCreatorError(
+            f"no open thread for {call.name}; run kirocrew agent open-thread {call.name}",
+            code="target_not_found",
+            status=404,
+        )
+    why = bot_creators.refusal(call.slot, child, operation)
+    if why is not None:
+        raise bot_creators.BotCreatorError(_REFUSAL_TEXTS.get(why, why), code=why)
+    return call, child
+
+
+def _counts(answer: web.Response) -> web.Response:
+    """*answer* with every list of slot keys replaced by its length."""
+    try:
+        body = json.loads(answer.text or "{}")
+    except ValueError:
+        return answer
+    for field in _KEY_LISTS:
+        if isinstance(body.get(field), list):
+            body[field] = len(body[field])
+    if isinstance(body.get("resumed"), dict):
+        body["resumed"] = len(body["resumed"])
+    return web.json_response(body, status=answer.status)
+
+
+async def api_bot_creators_pause(request: web.Request) -> web.Response:
+    """Pause a Bot the caller's Bot created, as its Profile card's Pause does."""
+    from kiro_crew.dashboard.handlers.crew_pause import pause_root
+
+    try:
+        call, child = await _creator_on_child(request, "pause")
+    except bot_creators.BotCreatorError as exc:
+        return _refuse(exc.message, exc.code, exc.status)
+    return _counts(await pause_root(call.state, child.key, by=call.slot.agent))
+
+
+async def api_bot_creators_resume(request: web.Request) -> web.Response:
+    """Resume a pause the caller's Bot made, continuing as an agent, not as the person."""
+    from kiro_crew.dashboard.chat_handlers import SlotContinueRefusal
+    from kiro_crew.dashboard.handlers.crew_pause import resume_root
+
+    try:
+        call, child = await _creator_on_child(request, "resume")
+    except bot_creators.BotCreatorError as exc:
+        return _refuse(exc.message, exc.code, exc.status)
+    state, caller_key, child_key = call.state, call.slot.key, child.key
+
+    def _still_reaches() -> None:
+        # Runs under each member's lock just before its continuation is queued:
+        # a creator deleted or re-made during the settle wait continues nothing.
+        caller, target = state.get_slot(caller_key), state.get_slot(child_key)
+        if caller is None or target is None or bot_creators.refusal(caller, target, "resume"):
+            raise SlotContinueRefusal(
+                "the Bot that asked for this resume no longer reaches this bot",
+                bot_creators.NOT_CREATOR,
+                status=403,
+            )
+
+    answer = await resume_root(
+        state,
+        child_key,
+        by=call.slot.agent,
+        caller_key=caller_key,
+        before_dispatch=_still_reaches,
+    )
+    return _counts(answer)
 
 
 async def api_bot_creators_open(request: web.Request) -> web.Response:

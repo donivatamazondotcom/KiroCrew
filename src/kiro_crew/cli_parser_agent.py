@@ -1378,6 +1378,12 @@ def register_agent_parser(sub: _Commands) -> None:
         "open-thread", help="From a Bot's chat, reopen the chat of a Bot it created"
     )
     agent_open.add_argument("name", help="Agent name of the created Bot")
+    agent_pause = agent_sub.add_parser(
+        "pause", help="From a Bot's chat, pause a Bot it created (its profile's Pause)"
+    )
+    agent_pause.add_argument("name", help="Agent name of the created Bot")
+    agent_resume = agent_sub.add_parser("resume", help="From a Bot's chat, resume a Bot it paused")
+    agent_resume.add_argument("name", help="Agent name of the created Bot")
     agent_update = agent_sub.add_parser("update", help="Update a Kiro Crew agent")
     agent_update.add_argument("name", help="Agent name to update")
     agent_update.add_argument("--kiro-agent", help="New kiro agent name")

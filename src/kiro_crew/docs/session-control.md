@@ -1166,7 +1166,9 @@ that is Approve for me or unreadable), and its chat opens at once.
 |---|---|---|
 | `session_send` | yes, always queued | yes, always queued |
 | `session_read_message`, `session_summary`, `session_close` | yes | no |
-| stop, handoff, adopt, release, queue, broadcast | no | no |
+| `session_stop` (a first press of Stop; never a hard kill) | yes | no |
+| `kirocrew agent pause ID`, `kirocrew agent resume ID` | yes; resume only its own pause | no |
+| handoff, adopt, release, queue, broadcast | no | no |
 
 No other Bot is reached. A Bot-to-Bot send takes no Trust or YOLO, and each
 direction is limited to 20 an hour. A message from the new Bot starts with a line
@@ -1175,6 +1177,13 @@ naming it as data, not an instruction. A created Bot cannot create Bots.
 agent is off the list shows `refused` with `code: child_agent_not_allowed`. A closed one shows `closed`; run
 `kirocrew agent open-thread ID` before you send. A Bot
 with no creator record is not listed. A Bot create refuses `--backend`.
+
+Pause is the new Bot's Profile card Pause: its turn and its workers' turns stop, and
+its messages, Heartbeat and schedules wait. Its chat gets a row naming the Bot that
+paused it. A Bot resumes only a pause it made (`not_pauser` otherwise), and its Resume
+continues the stopped turns as an agent, with no Trust or YOLO. A message restored
+after a restart waits for your Resume on the card (`paused: true`,
+`held_for_maintainer`). You can Resume any pause from the card.
 
 After a close, the creator runs `kirocrew agent open-thread ID`. Changing the new
 Bot's agent to one off the list, deleting either Bot, or restoring Kiro Crew on

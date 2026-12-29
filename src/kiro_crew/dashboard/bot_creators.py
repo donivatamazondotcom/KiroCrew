@@ -2,8 +2,9 @@
 
 A Bot that creates another Bot (``kirocrew agent create`` from its own thread) is
 recorded as its creator in ``<crew home>/bot_creators.json``. The record lets the
-creator ``send``, ``read``, ``summary``, ``status`` and ``close`` the child's own
-thread, and lets the child ``send`` to its creator. Nothing else.
+creator ``send``, ``read``, ``summary``, ``status``, ``close`` and ``stop`` the
+child's own thread, and ``pause`` and ``resume`` it (kirodotdev/KiroCrew#62383), and
+lets the child ``send`` to its creator. Nothing else.
 
 The gateway is the only writer of a new entry (:func:`make_intent`, then
 :func:`record_child`). Each entry carries a MAC under a subkey of the SEL trust
@@ -49,7 +50,7 @@ SEND_CAP = 20
 SEND_CAP_WINDOW_SECS = 3600.0
 
 #: The verbs a creator may run on its child's thread.
-CREATOR_VERBS = frozenset({"send", "read", "summary", "status", "close"})
+CREATOR_VERBS = frozenset({"send", "read", "summary", "status", "close", "stop", "pause", "resume"})
 #: The verbs a child may run on its creator's thread.
 CHILD_VERBS = frozenset({"send"})
 #: Verbs that move a session's manager: refused as ``not_manager`` between a pair.
@@ -58,6 +59,8 @@ _MANAGER_VERBS = frozenset({"handoff", "adopt", "release"})
 NOT_CREATOR = "not_creator"
 CHILD_AGENT_NOT_ALLOWED = "child_agent_not_allowed"
 NOT_MANAGER = "not_manager"
+#: A Bot's resume of a pause the person (or another Bot) made.
+NOT_PAUSER = "not_pauser"
 
 _SIGNED_FIELDS = (
     "creator",

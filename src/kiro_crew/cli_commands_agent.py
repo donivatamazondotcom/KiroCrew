@@ -592,6 +592,11 @@ def _handle_agent(args: argparse.Namespace) -> None:
 
         open_thread(args.name)
 
+    elif action in ("pause", "resume"):
+        from kiro_crew.cli_agent_bot import pause_child, resume_child
+
+        (pause_child if action == "pause" else resume_child)(args.name)
+
     elif action == "reset-model":
         _agent_reset_model(args)
 
@@ -605,7 +610,8 @@ def _handle_agent(args: argparse.Namespace) -> None:
         # exit 2, the argparse convention, so a script does not read 0 after a
         # typo.
         print(
-            "Usage: kirocrew agent {list|create|update|delete|open-thread|pin|validate|reset-model}",
+            "Usage: kirocrew agent {list|create|update|delete|open-thread|pause|resume|pin|validate|"
+            "reset-model}",
             file=sys.stderr,
         )
         sys.exit(2)

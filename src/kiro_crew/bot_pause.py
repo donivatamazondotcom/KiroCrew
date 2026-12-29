@@ -57,10 +57,35 @@ PAUSED_TEXTS: dict[str, tuple[str, str]] = {
 }
 
 
+#: The same refusals when another Bot paused this one (a Bot it created,
+#: kirodotdev/KiroCrew#62383): ``{by}`` is the pausing Bot's name.
+PAUSED_BY_BOT_TEXTS: dict[str, str] = {
+    "send": "This bot is paused by Bot {by}. Resume it from its profile.",
+    "turn": "this bot is paused by Bot {by}; resume it from its profile",
+    "create": "Bot {by} paused this bot; nothing new starts until it or the maintainer resumes it",
+}
+
+
+def paused_by_bot(slot: Any) -> str:
+    """The Bot that paused the Bot pause holding *slot*, ``""`` when the person did or none."""
+    from kiro_crew import crew_mode
+
+    roots = [slot.key] if crew_mode.slot_is_mate_thread(slot) else []
+    roots += [r for r in crew_pause.roots_naming(slot.key) if is_bot_thread_key(r)]
+    for root in roots:
+        rec = crew_pause.record(root)
+        if rec is not None:
+            return rec.get("paused_by") or ""
+    return ""
+
+
 def paused_text(slot: Any, surface: str) -> str:
     """*surface*'s refusal text for *slot*: the Bot's wording when the pause is a Bot's."""
     crew, bot = PAUSED_TEXTS[surface]
-    return bot if held_by_bot(slot) else crew
+    if not held_by_bot(slot):
+        return crew
+    by = paused_by_bot(slot)
+    return PAUSED_BY_BOT_TEXTS[surface].format(by=by) if by else bot
 
 
 def runs_as_bot_alone(job: Any, member: str, member_id: str) -> bool:

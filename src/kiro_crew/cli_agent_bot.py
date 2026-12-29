@@ -1,4 +1,4 @@
-"""``kirocrew agent create`` and ``open-thread`` run from a Bot's own thread.
+"""``kirocrew agent create``, ``open-thread``, ``pause`` and ``resume`` run from a Bot's own thread.
 
 Outside a Crew session, or from a session that is not a Bot's own thread, a create
 is the stock create. From a Bot's thread the gateway decides the workspace and the
@@ -31,10 +31,14 @@ def _session_key() -> str:
     return _resolve_session_key()
 
 
-def _call(verb: str, body: dict, session_key: str) -> dict:
+def _call(verb: str, body: dict, session_key: str, timeout: int = 30) -> dict:
     from kiro_crew.mcp_core_parts.gateway import _post
 
-    return _post(f"{_ROUTE}/{verb}", body, session_key=session_key, timeout=30)
+    return _post(f"{_ROUTE}/{verb}", body, session_key=session_key, timeout=timeout)
+
+
+#: Resume can wait on memory and on each stopped turn's teardown; pause on every stop.
+_PAUSE_TIMEOUT_SECS = 120
 
 
 def _unreachable(answer: dict) -> bool:
@@ -114,6 +118,39 @@ def finish_create(name: str, kiro_agent: str, bot: BotCreate) -> None:
         return
     print(f"The thread did not open: {safe_terminal_line(str(answer.get('reason') or ''))}")
     print(f"Run: kirocrew agent open-thread {name}")
+
+
+def _pause_call(verb: str, name: str) -> dict:
+    key = _session_key()
+    if not key:
+        _fail(f"{verb} runs only from the creator Bot's own chat")
+    answer = _call(verb, {"name": name}, key, timeout=_PAUSE_TIMEOUT_SECS)
+    if answer.get("transport_error"):
+        # The gateway may have done it: the route runs on after the client gives up.
+        _fail(f"outcome unknown; check session_status {name}")
+    if answer.get("error"):
+        code = answer.get("code")
+        _fail(f"{answer['error']}" + (f" ({code})" if code else ""))
+    return answer
+
+
+def pause_child(name: str) -> None:
+    """``kirocrew agent pause NAME``: pause a Bot this Bot created (its Profile card's Pause)."""
+    answer = _pause_call("pause", name)
+    print(f"Paused: {name} (workers stopped: {answer.get('stopped', 0)})")
+
+
+def resume_child(name: str) -> None:
+    """``kirocrew agent resume NAME``: resume a pause this Bot made."""
+    answer = _pause_call("resume", name)
+    if answer.get("paused"):
+        held = answer.get("held_for_maintainer", 0)
+        print(
+            f"Still paused: {name}. Something of the maintainer's waits there "
+            f"(held for the maintainer: {held}); tell him to press Resume on its profile."
+        )
+        return
+    print(f"Resumed: {name}")
 
 
 def open_thread(name: str) -> None:

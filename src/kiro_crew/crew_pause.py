@@ -16,6 +16,9 @@ reload or a gateway restart still reads it. One record per paused root (``paused
   record still names stay held (a Resume that left a turn tearing down).
 * ``owed``: the members whose turn the dispatch gate ended because of the pause
   (:func:`owe_turn`). They stay in ``stopped`` whatever their Stop answered.
+* ``paused_by``: the Bot that paused the root (a Bot's pause of a Bot it created,
+  kirodotdev/KiroCrew#62383), ``""`` for the person's own. Only that Bot may resume
+  it from a Bot's thread; the person always may.
 
 Beside ``paused`` the file keeps ``resuming``: per root, the stopped members of a
 record Resume all dropped whose hand-backs have not finished
@@ -109,6 +112,7 @@ def _clean_paused(raw: Any) -> dict[str, dict[str, Any]]:
             **keys,
             "paused_at": at if isinstance(at, str) else "",
             "root_released": rec.get("root_released") is True,
+            "paused_by": by if isinstance(by := rec.get("paused_by"), str) else "",
         }
     return out
 
@@ -363,15 +367,22 @@ def record(root: str) -> dict[str, Any] | None:
     return {k: list(v) if isinstance(v, list) else v for k, v in rec.items()} if rec else None
 
 
-def pause(root: str, tree: list[str], stopped: list[str]) -> dict[str, Any]:
+def pause(
+    root: str, tree: list[str], stopped: list[str], *, by: str | None = None
+) -> dict[str, Any]:
     """Record *root* as paused, holding its whole crew. BLOCKING (one small file write).
 
     A second pause keeps what the first one stopped: Resume all continues both.
+    *by* says who pressed it: ``""`` the person (the pause is then theirs), a Bot's
+    name a Bot (it is that Bot's only when no pause stood), ``None`` a re-record
+    within one pause (``paused_by`` is kept).
     """
     with _lock:
         _ensure_loaded()
         records = _copy_records()
         old = records.get(root) or {}
+        kept = old.get("paused_by") or ""
+        paused_by = kept if by is None else "" if by == "" else (kept if old else by)
         records[root] = {
             "tree": sorted(set(tree) | set(old.get("tree") or [])),
             "held": sorted(set(tree) | set(old.get("held") or [])),
@@ -379,6 +390,7 @@ def pause(root: str, tree: list[str], stopped: list[str]) -> dict[str, Any]:
             "owed": sorted(old.get("owed") or []),
             "paused_at": old.get("paused_at") or datetime.now(timezone.utc).isoformat(),
             "root_released": False,
+            "paused_by": paused_by,
         }
         _commit(records)
         return dict(records[root])
@@ -460,6 +472,7 @@ def forget_resuming(
     pending: list[str] | None = None,
     root_pending: bool = False,
     memory_only: Iterable[str] = (),
+    paused_by: str = "",
 ) -> bool:
     """Resume all is done with *keys*: a later gate runs their turns instead of ending them.
 
@@ -473,6 +486,7 @@ def forget_resuming(
     must stop ending these turns), marked unsaved so the next write stores it, and
     answers False so the caller reports it; until then the file still names them
     as resuming, so a restart holds them again rather than losing them.
+    *paused_by* is who the dropped record belonged to: a hold made again here is theirs.
     """
     global _unsaved
     with _lock:
@@ -483,7 +497,9 @@ def forget_resuming(
         resuming = {r: kept for r, old in _resuming.items() if (kept := sorted(set(old) - drop))}
         if pending or root_pending:
             before = set((records.get(root) or {}).get("stopped") or [])
-            _hold_pending(records, root, pending or [], root_pending=root_pending)
+            _hold_pending(
+                records, root, pending or [], root_pending=root_pending, paused_by=paused_by
+            )
             rec = records[root]
             back = (set(rec["stopped"]) - before) & set(memory_only)
             if back and _body(records, resuming) is None:
@@ -774,7 +790,12 @@ def keep_pending(root: str, keys: list[str], *, root_pending: bool) -> None:
 
 
 def _hold_pending(
-    records: dict[str, dict[str, Any]], root: str, keys: list[str], *, root_pending: bool
+    records: dict[str, dict[str, Any]],
+    root: str,
+    keys: list[str],
+    *,
+    root_pending: bool,
+    paused_by: str = "",
 ) -> None:
     """Hold *keys* (and *root* when *root_pending*) under *root* in *records*, in place."""
     old = records.get(root)
@@ -793,4 +814,5 @@ def _hold_pending(
             "owed": [],
             "paused_at": datetime.now(timezone.utc).isoformat(),
             "root_released": not root_pending,
+            "paused_by": paused_by,
         }

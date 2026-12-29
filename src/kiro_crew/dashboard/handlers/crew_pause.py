@@ -20,6 +20,12 @@ pause stopped is continued.
 Both take the gate every other crew-workers route takes: app tokens are answered
 404 and the caller must be the dashboard owner. Neither reaches a session outside
 the named root's own tree.
+
+A Bot pauses and resumes a Bot it created through :func:`pause_root` and
+:func:`resume_root` with ``by`` its name (``/api/internal/bot-creators``,
+kirodotdev/KiroCrew#62383): the same pause, recorded as that Bot's, with its own
+notice row; a Bot resumes only its own pause, and continues as an agent, not as
+the person.
 """
 
 from __future__ import annotations
@@ -55,6 +61,15 @@ CREW_PAUSED_NOTICE_KIND = "crew_paused_notice"
 _NOTICE_TEXT = "You paused the crew. {n} workers stopped. Resume from the Board."
 #: The same row on a Bot's thread (``meta["bot"]``): a Bot resumes from its profile.
 _BOT_NOTICE_TEXT = "You paused this bot. {n} workers stopped. Resume from its profile."
+
+#: The ``meta["kind"]`` of the row a Bot's pause of a Bot it created leaves on that
+#: Bot's thread: always shown (``TurnBlock.tsx``), so the person sees which Bot paused it.
+BOT_PAUSED_BY_BOT_NOTICE_KIND = "bot_paused_by_bot_notice"
+_BY_BOT_NOTICE_TEXT = "Bot {by} paused this bot. {n} workers stopped. Resume from its profile."
+
+#: ``_hand_back``'s answer for a stopped member whose queue was wholly restored from
+#: disk, on a Bot's Resume: held again for the person, whose Resume sends that card.
+HELD_FOR_MAINTAINER = "restored_queue"
 
 #: The roots Pause all and Resume all answer: a conductor mode chat and a Bot's thread.
 _PAUSABLE_KINDS = frozenset({ROOT_KIND_CREW, ROOT_KIND_MATE})
@@ -112,8 +127,13 @@ async def api_crew_pause(request: web.Request) -> web.Response:
     refused = await _gate(request, "crew_mode.pause")
     if refused is not None:
         return refused
-    async with _ROOT_LOCKS.hold(request.match_info.get("slot", "")):
-        return await _pause(request)
+    return await pause_root(request.app["state"], request.match_info.get("slot", ""))
+
+
+async def pause_root(state: Any, root: str, *, by: str = "") -> web.Response:
+    """Pause all on *root*: the person's (*by* ``""``) or the Bot *by*'s, which created it."""
+    async with _ROOT_LOCKS.hold(root):
+        return await _pause(state, root, by)
 
 
 def _job_wakes(state: Any, keys: list[str]) -> set[str]:
@@ -150,9 +170,7 @@ async def _stop_reading_wake(state: Any, key: str) -> tuple[bool, bool]:
     return stopped, slot_asks_nobody(slot)
 
 
-async def _pause(request: web.Request) -> web.Response:
-    state = request.app["state"]
-    root = request.match_info.get("slot", "")
+async def _pause(state: Any, root: str, by: str) -> web.Response:
     rows = await _stamped_rows(state)
     kind, root_row = _live_root(rows, root)
     if kind not in _PAUSABLE_KINDS or root_row is None:
@@ -176,7 +194,10 @@ async def _pause(request: web.Request) -> web.Response:
     # queue held, or it would start the next queued message on its way out.
     wakes = _job_wakes(state, own + targets)
     await asyncio.to_thread(
-        crew_pause.pause, root, tree, [k for k in own + targets if k not in wakes]
+        partial(crew_pause.pause, by=by),
+        root,
+        tree,
+        [k for k in own + targets if k not in wakes],
     )
     asked = [*own, *targets]
     # Read again now the hold is published: a turn that started during the write
@@ -244,23 +265,25 @@ async def _pause(request: web.Request) -> web.Response:
     if slot is not None:
         from kiro_crew.dashboard.state import append_and_surface
 
+        n = len(workers_stopped)
+        if by:
+            text = _BY_BOT_NOTICE_TEXT.format(by=by, n=n)
+            meta = {"kind": BOT_PAUSED_BY_BOT_NOTICE_KIND, "stopped": n, "bot": True, "by": by}
+        else:
+            text = (_BOT_NOTICE_TEXT if bot else _NOTICE_TEXT).format(n=n)
+            meta = {"kind": CREW_PAUSED_NOTICE_KIND, "stopped": n, **({"bot": True} if bot else {})}
         await asyncio.to_thread(
-            append_and_surface,
-            state,
-            slot,
-            "notice",
-            (_BOT_NOTICE_TEXT if bot else _NOTICE_TEXT).format(n=len(workers_stopped)),
-            "msg msg-info",
-            meta={
-                "kind": CREW_PAUSED_NOTICE_KIND,
-                "stopped": len(workers_stopped),
-                **({"bot": True} if bot else {}),
-            },
+            append_and_surface, state, slot, "notice", text, "msg msg-info", meta=meta
         )
     state.push_slots_update()
     # The root too: a Bot's own turn a compaction kept running is still finishing.
     not_stopped = [key for key in [*own, *targets, *late] if key not in really]
-    _audit(root, "pause", f"stopped={len(workers_stopped)} not_stopped={len(not_stopped)}")
+    _audit(
+        root,
+        "pause",
+        f"stopped={len(workers_stopped)} not_stopped={len(not_stopped)}",
+        caller=f"bot:{by}" if by else "",
+    )
     if not saved:
         return web.json_response(
             {
@@ -403,7 +426,14 @@ def _rearm_withheld_synthesis(state: Any, slot: Any) -> None:
 
 
 async def _hand_back(
-    state: Any, key: str, *, stopped: bool = True, started: int | None = None
+    state: Any,
+    key: str,
+    *,
+    stopped: bool = True,
+    started: int | None = None,
+    by: str = "",
+    caller_key: str = "",
+    before_dispatch: Any = None,
 ) -> str:
     """Continue *key* as its own Continue button would; drain its queue if one waits.
 
@@ -415,6 +445,12 @@ async def _hand_back(
     before the hold lifted: a turn this slot started since carries the thread
     on, so it gets no Continue and is not held again while it runs. A dispatch
     that ends before its turn starts does not count.
+
+    With *by* (a Bot's Resume of a Bot it created) the turn is continued as an
+    agent's Continue is (``session_control.continue_target``): no authenticated-human
+    flag, none of the chat's Trust or YOLO, the sender stamped, *before_dispatch*
+    re-checking reach. A queue restored from disk is the person's to send: a stopped
+    member whose queue is wholly restored answers :data:`HELD_FOR_MAINTAINER`.
     """
     from kiro_crew.dashboard import chat_handlers
     from kiro_crew.dashboard.state import load_window_off_loop
@@ -440,11 +476,13 @@ async def _hand_back(
         return "history_unavailable"
     if state.get_slot(key) is not slot:
         return "closed"
+    if by and stopped and slot.queue_depth and _queue_is_restored(slot):
+        return HELD_FOR_MAINTAINER
     try:
         if slot.queue_depth and (stopped or not _queue_is_restored(slot)):
             # What queued while paused runs first; it carries the thread on.
-            # A member the pause stopped sends its first restored card too.
-            outcome = await drain_held_queue(state, slot, send_restored=stopped)
+            # A member the person's pause stopped sends its first restored card too.
+            outcome = await drain_held_queue(state, slot, send_restored=stopped and not by)
             if outcome != "dropped":
                 return outcome
             # The restored card was stale and is gone: the stopped turn is
@@ -452,9 +490,25 @@ async def _hand_back(
         if not stopped:
             _rearm_withheld_synthesis(state, slot)
             return "idle"
-        await chat_handlers.continue_slot_turn(
-            state, slot, directive_user_origin=True, allow_restored_queue=True
-        )
+        if by:
+            from kiro_crew.dashboard.session_control_parts.delivery_containment import (
+                send_origin_meta,
+            )
+
+            await chat_handlers.continue_slot_turn(
+                state,
+                slot,
+                directive_user_origin=False,
+                directive_owner_origin=False,
+                via="bot_creator",
+                allow_restored_queue=False,
+                before_dispatch=before_dispatch,
+                extra_meta=send_origin_meta(state, caller_key),
+            )
+        else:
+            await chat_handlers.continue_slot_turn(
+                state, slot, directive_user_origin=True, allow_restored_queue=True
+            )
         return "continued"
     except chat_handlers.SlotContinueRefusal as exc:
         return exc.code
@@ -472,19 +526,39 @@ async def api_crew_resume(request: web.Request) -> web.Response:
     refused = await _gate(request, "crew_mode.resume")
     if refused is not None:
         return refused
-    root = request.match_info.get("slot", "")
+    return await resume_root(request.app["state"], request.match_info.get("slot", ""))
+
+
+async def resume_root(
+    state: Any,
+    root: str,
+    *,
+    by: str = "",
+    caller_key: str = "",
+    before_dispatch: Any = None,
+) -> web.Response:
+    """Resume all on *root*: the person's (*by* ``""``) or the Bot *by*'s, own pause only."""
+    resume = partial(_resume, by=by, caller_key=caller_key, before_dispatch=before_dispatch)
     async with _ROOT_LOCKS.hold(root):
         await crew_pause.ensure_loaded()
-        if crew_pause.record(root) is None:
-            return await _resume(request)  # not paused: answered there, marking nothing
+        held = crew_pause.record(root)
+        if held is None:
+            return await resume(state, root)  # not paused: answered there, marking nothing
+        if by and held.get("paused_by") != by:
+            return _bad(
+                "not_pauser",
+                "not your pause: the maintainer paused this bot, or another Bot did; "
+                "leave it paused and tell the maintainer",
+                status=409,
+            )
         # A Bot's job wake meanwhile is cancelled, as while paused (``turn_dispatch_gates``).
         with crew_pause.resuming_root(root):
-            return await _resume(request)
+            return await resume(state, root)
 
 
-async def _resume(request: web.Request) -> web.Response:
-    state = request.app["state"]
-    root = request.match_info.get("slot", "")
+async def _resume(
+    state: Any, root: str, *, by: str = "", caller_key: str = "", before_dispatch: Any = None
+) -> web.Response:
     await crew_pause.ensure_loaded()
     kind, _root_row = _live_root(await _stamped_rows(state), root)
     held = crew_pause.record(root)
@@ -518,7 +592,13 @@ async def _resume(request: web.Request) -> web.Response:
 
     async def _hand_back_one(key: str) -> str:
         outcome = await _hand_back(
-            state, key, stopped=key in stopped, started=started.get(key) if key in stopped else None
+            state,
+            key,
+            stopped=key in stopped,
+            started=started.get(key) if key in stopped else None,
+            by=by,
+            caller_key=caller_key,
+            before_dispatch=before_dispatch,
         )
         if outcome in _HANDED_BACK:
             done.add(key)
@@ -548,6 +628,7 @@ async def _resume(request: web.Request) -> web.Response:
                     pending=pending,
                     root_pending=root_pending,
                     memory_only=record.get("memory_only") or [],
+                    paused_by=record.get("paused_by") or "",
                 )
             )
         )
@@ -555,11 +636,19 @@ async def _resume(request: web.Request) -> web.Response:
     failed = [
         k
         for k, o in zip([root, *keys], outcomes, strict=True)
-        if o not in _HANDED_BACK and o != "running" and (k in stopped)
+        if o not in _HANDED_BACK and o not in ("running", HELD_FOR_MAINTAINER) and (k in stopped)
+    ]
+    held_for_maintainer = [
+        k for k, o in zip([root, *keys], outcomes, strict=True) if o == HELD_FOR_MAINTAINER
     ]
     _flush_bot_wakes(state, root)
     state.push_slots_update()
-    _audit(root, "resume", f"handed_back={len(keys)} pending={len(pending)} saved={saved}")
+    _audit(
+        root,
+        "resume",
+        f"handed_back={len(keys)} pending={len(pending)} saved={saved}",
+        caller=f"bot:{by}" if by else "",
+    )
     if not saved:
         # The crew runs again in memory; the file still owes its stopped members
         # until a later write stores this, so a restart before that holds them
@@ -576,6 +665,7 @@ async def _resume(request: web.Request) -> web.Response:
             "root": outcomes[0],
             "resumed": dict(zip(keys, outcomes[1:], strict=True)),
             "failed": failed,
+            **({"held_for_maintainer": held_for_maintainer} if by else {}),
         }
     )
 
@@ -613,15 +703,16 @@ def pause_view(root: str) -> dict[str, Any] | None:
         "stopped": stopped,
         "paused_at": rec.get("paused_at") or "",
         "root_released": bool(rec.get("root_released")),
+        "paused_by": rec.get("paused_by") or "",
     }
 
 
-def _audit(root: str, action: str, detail: str) -> None:
+def _audit(root: str, action: str, detail: str, caller: str = "") -> None:
     try:
         from kiro_crew.sel import sel
 
         sel().log_api_access(
-            caller=f"dashboard:{root}",
+            caller=caller or f"dashboard:{root}",
             operation=f"crew_mode.{action}",
             outcome="ok",
             source="dashboard",

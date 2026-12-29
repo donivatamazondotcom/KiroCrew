@@ -7,6 +7,7 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
+from kiro_crew.dashboard import bot_creators
 from kiro_crew.dashboard.chat_utils import effective_session_key
 from kiro_crew.dashboard.relay_archive import (
     RELAY_ARCHIVE_CODE,
@@ -122,6 +123,12 @@ async def stop_target(
     # landing in that window is impossible, not merely unlikely.
     caller_key = caller_slot_key(state, caller_session_key)
     may_escalate = allow_escalation(caller_key, slot.key)
+    if bot_creators.is_bot_thread(slot) and bot_creators.reaches(
+        state.get_slot(caller_key), slot, "stop"
+    ):
+        # A Bot's stop of a Bot it created is a first press only: a hard kill
+        # drops the child's queue, which can hold the person's own messages.
+        may_escalate = False
     # Deferred: ``chat_handlers`` imports ``dashboard.chat`` transitively, which
     # reaches back into the gateway at import time — a module-scope import here
     # closes that cycle through ``handlers.session_control`` -> ``server``.

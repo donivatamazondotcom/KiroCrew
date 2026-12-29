@@ -102,6 +102,12 @@ async def test_a_creator_stop_never_escalates_and_the_owner_still_does(tmp_path,
     await sc.stop_target(state, caller_session_key=key_of(creator), target=child.key)
     await sc.stop_target(state, caller_session_key=key_of(creator), target=child.key)
     assert seen == [(child.key, False), (child.key, False)]
+    # The person's own chat still escalates a stop of the same Bot.
+    owner = state.get_or_create_slot("chat-owner")
+    owner.workspace = "default"
+    seen.clear()
+    await sc.stop_target(state, caller_session_key=key_of(owner), target=child.key)
+    assert seen == [(child.key, True)]
     # The child on its creator, and a Bot with no record, are refused.
     for caller, target in ((child, creator),):
         with pytest.raises(sc.SessionControlError) as exc:
@@ -141,9 +147,7 @@ def test_paused_by_survives_a_restart_and_an_old_file_loads_as_the_owners(_pause
 def test_a_resume_that_holds_a_turn_again_keeps_paused_by():
     crew_pause.pause(BOT, ["w1"], ["w1"], by=BY)
     rec = crew_pause.resume(BOT)
-    crew_pause.forget_resuming(
-        rec["stopped"], root=BOT, pending=["w1"], paused_by=rec["paused_by"]
-    )
+    crew_pause.forget_resuming(rec["stopped"], root=BOT, pending=["w1"], paused_by=rec["paused_by"])
     assert crew_pause.record(BOT)["paused_by"] == BY
 
 
