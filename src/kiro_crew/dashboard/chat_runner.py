@@ -1569,15 +1569,14 @@ async def _run_chat(
                 if _clear_is_ours:
                     from kiro_crew.dashboard import stop_report_hold
 
+                    # The sub-agent reports a Stop held go with the cleared conversation.
+                    stop_report_hold.drop(state, slot)
                     if _is_member_dm(slot):
                         # kiro-cli ran /clear itself, so no discard reaches the
                         # consumer: the Bot thread's new conversation takes the live
-                        # memory choice here. First, so a Stop during the save below
-                        # cannot skip it.
+                        # memory choice here. Before the save below, so a Stop during
+                        # it cannot skip it.
                         await _refreeze_memory(slot, turn.session_key)
-
-                    # The sub-agent reports a Stop held go with the cleared conversation.
-                    stop_report_hold.drop(state, slot)
                     await _keep_cleared_turns(turn)
                 _replay_pending = turn._replay_pending
             elif event.kind == EVENT_AGENT_SWITCHED:

@@ -252,6 +252,35 @@ class TestConsumer:
         state.sessions.discard_conversation.assert_not_awaited()
 
 
+class TestConsumerCancel:
+    @pytest.mark.asyncio
+    async def test_a_cancel_in_the_refreeze_hop_leaves_no_discard_armed(self, tmp_path):
+        """The discard already landed, so a cancel during the hop must not leave its
+        key armed: that would hold the queue and drop a second conversation later."""
+        import threading
+
+        state, slot = _state(tmp_path), _slot("member-cancel")
+        slot.mode = DM_SLOT_MODE
+        _armed(slot, effective_session_key(slot))
+        entered, release = threading.Event(), threading.Event()
+
+        def _blocking(_k):
+            entered.set()
+            release.wait(5)
+            return True
+
+        with patch.object(resolver, "refreeze_snapshot", _blocking):
+            task = asyncio.ensure_future(
+                chat_runner._consume_pending_reset(state, slot, allow_discard=True)
+            )
+            await asyncio.to_thread(entered.wait, 5)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            release.set()
+        assert slot._pending_discard_conversation_key is None
+
+
 # ── the typed /clear Crew answers itself ──
 
 

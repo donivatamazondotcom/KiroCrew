@@ -679,7 +679,14 @@ async def _consume_pending_reset(
                 # A Bot's thread keeps its key, so its new conversation takes the live
                 # memory choice now. Before the key clears below: the queue hold that key
                 # drives stays up for the hop, so no message starts on the old choice.
-                await _refreeze_memory(slot, discard_key)
+                try:
+                    await _refreeze_memory(slot, discard_key)
+                finally:
+                    # The discard landed: a cancel in the hop must not leave it armed,
+                    # holding the queue and dropping a second conversation later.
+                    if slot._pending_discard_conversation_key == discard_key:
+                        slot._pending_discard_conversation_key = None
+                        slot._pending_discard_from_wake = False
             if slot._pending_discard_conversation_key == discard_key:
                 slot._pending_discard_conversation_key = None
                 slot._pending_discard_from_wake = False
