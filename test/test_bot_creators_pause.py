@@ -109,7 +109,8 @@ async def test_a_creator_stop_never_escalates_and_the_owner_still_does(tmp_path,
     await sc.stop_target(state, caller_session_key=key_of(owner), target=child.key)
     assert seen == [(child.key, True)]
     # The child on its creator, and a Bot with no record, are refused.
-    for caller, target in ((child, creator),):
+    stray = bot_thread(state, "stray-bot")
+    for caller, target in ((child, creator), (stray, child)):
         with pytest.raises(sc.SessionControlError) as exc:
             await sc.stop_target(state, caller_session_key=key_of(caller), target=target.key)
         assert exc.value.code == "not_creator"
@@ -142,6 +143,14 @@ def test_paused_by_survives_a_restart_and_an_old_file_loads_as_the_owners(_pause
     _pause_store.write_text(json.dumps(data))
     forget_and_reload()
     assert crew_pause.record(BOT)["paused_by"] == ""
+
+
+def test_release_and_a_rebind_keep_paused_by():
+    crew_pause.pause(BOT, ["w1", "w2"], ["w1"], by=BY)
+    crew_pause.release("w2")
+    assert crew_pause.record(BOT)["paused_by"] == BY
+    assert crew_pause.rename_root(BOT, "member-ada-2")
+    assert crew_pause.record("member-ada-2")["paused_by"] == BY
 
 
 def test_a_resume_that_holds_a_turn_again_keeps_paused_by():
@@ -321,16 +330,23 @@ async def test_the_routes_refuse_everyone_but_the_creator(tmp_path, monkeypatch,
     async with _Gateway(state, monkeypatch) as gateway:
         gateway.call_as(child)
         assert await gateway.cli("pause", CREATOR) == 1
+        assert "(not_creator)" in capsys.readouterr().err
         assert crew_pause.record(creator.key) is None
         plain = state.get_or_create_slot("chat-plain")
         gateway.call_as(plain)
         assert await gateway.cli("pause", CHILD) == 1
+        assert "(not_creator)" in capsys.readouterr().err
         gateway.call_as(creator)
+        assert await gateway.cli("pause", CREATOR) == 1
+        assert "(not_creator)" in capsys.readouterr().err
         gateway.attested = False
         assert await gateway.cli("pause", CHILD) == 1
+        assert "(caller_unattested)" in capsys.readouterr().err
         gateway.attested = True
         gateway.call_as(None)
+        before = list(gateway.calls)
         assert await gateway.cli("pause", CHILD) == 1
+        assert gateway.calls == before
         assert crew_pause.record(child.key) is None
 
 
@@ -360,6 +376,7 @@ async def test_a_child_off_the_allowlist_or_with_no_thread_is_refused(
         write_config()
         del state._slots[child.key]
         assert await gateway.cli("pause", CHILD) == 1
+        assert "(target_not_found)" in capsys.readouterr().err
 
 
 def test_a_timeout_says_the_outcome_is_unknown(monkeypatch, capsys):
@@ -377,3 +394,91 @@ def test_a_timeout_says_the_outcome_is_unknown(monkeypatch, capsys):
         cli_agent_bot.pause_child(CHILD)
     assert seen["timeout"] == 120
     assert "outcome unknown" in capsys.readouterr().err
+
+
+@pytest.mark.asyncio
+async def test_a_continuation_refused_at_dispatch_is_held_again_and_counted(routes, monkeypatch):
+    from kiro_crew.dashboard import chat_handlers
+
+    async def _continue(_state, slot, **kw):
+        kw["before_dispatch"]()
+        return "resumed"
+
+    def _refuse():
+        raise chat_handlers.SlotContinueRefusal("gone", "not_creator", status=403)
+
+    monkeypatch.setattr(chat_handlers, "continue_slot_turn", _continue)
+    rows = _tree()
+    crew_pause.pause(BOT, ["w1"], ["w1"], by=BY)
+    resp = await routes.handler.resume_root(
+        _state(rows, _slots(rows)), BOT, by=BY, before_dispatch=_refuse
+    )
+    body = json.loads(resp.text)
+    assert body["failed"] == ["w1"] and body["paused"] is True
+    assert crew_pause.record(BOT)["paused_by"] == BY and "w1" in crew_pause.record(BOT)["stopped"]
+
+
+@pytest.mark.asyncio
+async def test_the_route_recheck_refuses_once_the_creator_is_gone(
+    tmp_path, monkeypatch, capsys, _stops
+):
+    from dataclasses import replace
+
+    from kiro_crew.dashboard import chat_handlers
+    from kiro_crew.dashboard.handlers import crew_pause as handler
+
+    state, creator, child = await _gateway_pair(tmp_path)
+    crew_pause.pause(child.key, [], [child.key], by=CREATOR)
+    seen = {}
+    real = handler.resume_root
+
+    async def _resume_root(_state, root, **kw):
+        check = kw["before_dispatch"]
+        check()  # the creator still reaches it
+        entry = bot_creators.load_records()[CHILD]
+        bot_creators.write_entry(replace(entry, creator_memory_store="s-remade"))
+        await bot_creators.refresh(force=True)
+        with pytest.raises(chat_handlers.SlotContinueRefusal) as exc:
+            check()
+        seen["code"] = exc.value.code
+        return await real(_state, root, **kw)
+
+    monkeypatch.setattr(handler, "resume_root", _resume_root)
+    async with _Gateway(state, monkeypatch) as gateway:
+        gateway.call_as(creator)
+        await gateway.cli("resume", CHILD)
+    assert seen["code"] == "not_creator"
+
+
+@pytest.mark.asyncio
+async def test_a_remade_creator_is_not_creator_and_an_unpaused_child_not_paused(
+    tmp_path, monkeypatch, capsys, _stops
+):
+    state, creator, child = await _gateway_pair(tmp_path)
+    async with _Gateway(state, monkeypatch) as gateway:
+        gateway.call_as(creator)
+        assert await gateway.cli("resume", CHILD) == 1
+        assert "(not_paused)" in capsys.readouterr().err
+        crew_pause.pause(child.key, [], [], by=CREATOR)
+        write_config(creator_store="s-remade")
+        assert await gateway.cli("resume", CHILD) == 1
+        assert "(not_creator)" in capsys.readouterr().err
+        assert crew_pause.record(child.key)["paused_by"] == CREATOR
+
+
+@pytest.mark.asyncio
+async def test_a_creator_pause_over_the_maintainers_says_so_and_posts_no_row(
+    tmp_path, monkeypatch, capsys, _stops
+):
+    from kiro_crew.dashboard import state as dash_state
+
+    rows: list = []
+    monkeypatch.setattr(dash_state, "append_and_surface", lambda *a, **kw: rows.append(kw))
+    state, creator, child = await _gateway_pair(tmp_path)
+    crew_pause.pause(child.key, [], [], by="")
+    async with _Gateway(state, monkeypatch) as gateway:
+        gateway.call_as(creator)
+        assert await gateway.cli("pause", CHILD) == 0
+    assert "Already paused by the maintainer" in capsys.readouterr().out
+    assert rows == []
+    assert crew_pause.record(child.key)["paused_by"] == ""

@@ -137,6 +137,9 @@ def _pause_call(verb: str, name: str) -> dict:
 def pause_child(name: str) -> None:
     """``kirocrew agent pause NAME``: pause a Bot this Bot created (its Profile card's Pause)."""
     answer = _pause_call("pause", name)
+    if answer.get("paused_by") == "":
+        print(f"Already paused by the maintainer: {name}. Only he can resume it.")
+        return
     print(f"Paused: {name} (workers stopped: {answer.get('stopped', 0)})")
 
 

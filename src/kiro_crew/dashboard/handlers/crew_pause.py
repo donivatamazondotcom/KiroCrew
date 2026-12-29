@@ -261,7 +261,10 @@ async def _pause(state: Any, root: str, by: str) -> web.Response:
             )
             settled = False
     workers_stopped = [key for key in really if key != root]
-    slot = state.get_slot(root)
+    # Whose pause stands now: a Bot's pause over the person's leaves it theirs, and
+    # their notice row already says so.
+    paused_by = (crew_pause.record(root) or {}).get("paused_by") or ""
+    slot = state.get_slot(root) if not by or paused_by == by else None
     if slot is not None:
         from kiro_crew.dashboard.state import append_and_surface
 
@@ -307,7 +310,13 @@ async def _pause(state: Any, root: str, by: str) -> web.Response:
             status=500,
         )
     return web.json_response(
-        {"ok": True, "paused": True, "stopped": workers_stopped, "not_stopped": not_stopped}
+        {
+            "ok": True,
+            "paused": True,
+            "stopped": workers_stopped,
+            "not_stopped": not_stopped,
+            **({"paused_by": paused_by} if by else {}),
+        }
     )
 
 
@@ -491,10 +500,14 @@ async def _hand_back(
             _rearm_withheld_synthesis(state, slot)
             return "idle"
         if by:
+            from kiro_crew.dashboard import bot_creators
             from kiro_crew.dashboard.session_control_parts.delivery_containment import (
                 send_origin_meta,
             )
 
+            # The settle wait may have outlived the creator: *before_dispatch* must
+            # judge reach on a snapshot taken now, not the one the route read.
+            await bot_creators.refresh()
             await chat_handlers.continue_slot_turn(
                 state,
                 slot,
