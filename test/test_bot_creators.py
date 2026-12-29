@@ -76,17 +76,17 @@ def _refusal_code(state, caller, target, operation) -> str:
 
 
 @pytest.mark.asyncio
-async def test_the_creator_reaches_its_child_for_five_verbs(tmp_path):
+async def test_the_creator_reaches_its_child_for_six_verbs(tmp_path):
     state, creator, child = await _pair(tmp_path)
-    assert _allowed(state, creator, child) == {"send", "read", "summary", "status", "close"}
-    for verb in ("send", "read", "summary", "status", "close"):
+    assert _allowed(state, creator, child) == {"send", "read", "summary", "status", "close", "stop"}
+    for verb in ("send", "read", "summary", "status", "close", "stop"):
         assert (
             sc.authorize_target(
                 state, caller_session_key=key_of(creator), target=child.key, operation=verb
             )
             is child
         )
-    for verb in ("stop", "queue", "run_queued"):
+    for verb in ("queue", "run_queued"):
         assert _refusal_code(state, creator, child, verb) == "not_creator"
 
 

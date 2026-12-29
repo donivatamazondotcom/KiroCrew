@@ -65,7 +65,7 @@ class _Gateway:
 
         app = web.Application(middlewares=[_auth])
         app["state"] = self.state
-        for verb in ("intent", "record", "open"):
+        for verb in ("intent", "record", "open", "pause", "resume"):
             app.router.add_post(
                 f"/api/internal/bot-creators/{verb}",
                 getattr(routes, f"api_bot_creators_{verb}"),
@@ -74,7 +74,7 @@ class _Gateway:
         await self.server.start_server()
         base = str(self.server.make_url("")).rstrip("/")
 
-        def _call(verb, body, session_key):
+        def _call(verb, body, session_key, timeout=30):
             self.calls.append(verb)
             if verb in self.drop:
                 return {"error": "connection refused", "refused": True}
