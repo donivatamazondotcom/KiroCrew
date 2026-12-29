@@ -138,6 +138,7 @@
         "session_control": true,
         "orchestrator_memory": false,
         "session_manager_chain": false,
+        "child_bot_agents": [],
         "peer_steer_loss_recovery": false,
         "member_dispatch": true,
         "member_branch_prefix": "crew/",
@@ -2245,6 +2246,34 @@
       "hasChildren": false,
       "enumValues": null,
       "defaultValue": false
+    },
+    {
+      "path": "agent.child_bot_agents",
+      "kind": "core",
+      "type": "array",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "Child Bot agents",
+      "help": "Agent names a Bot may create other Bots with. A Bot reaches a Bot it created only while that Bot still runs one of these. Empty by default: Bots cannot create Bots.",
+      "hasChildren": true,
+      "enumValues": null,
+      "defaultValue": []
+    },
+    {
+      "path": "agent.child_bot_agents.*",
+      "kind": "core",
+      "type": "string",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "*",
+      "help": "",
+      "hasChildren": false,
+      "enumValues": null,
+      "defaultValue": null
     },
     {
       "path": "agent.peer_steer_loss_recovery",

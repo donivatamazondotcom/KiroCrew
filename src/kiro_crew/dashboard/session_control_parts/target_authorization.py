@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from kiro_crew.dashboard import bot_creators
 from kiro_crew.dashboard.chat_utils import effective_session_key, slot_history_key
 from kiro_crew.dashboard.session_control_parts.app_reach import (
     app_admits_reach,
@@ -748,6 +749,9 @@ def _broadcast_resolution_slots(
     for slot in list(state._slots.values()):
         if slot.key == caller_key or slot.key.startswith(UNATTENDED_SLOT_PREFIXES):
             continue
+        if bot_creators.is_bot_thread(slot):
+            # A broadcast does not reach Bot threads: a Bot is written to by name.
+            continue
         if getattr(slot, "memory_mode", "persistent") != "persistent":
             continue
         if getattr(slot, "_app", "") or getattr(slot, "linked_session_key", ""):
@@ -1273,6 +1277,19 @@ def authorize_target(
         # rather than a class it cannot see; the cron prefix is still readable
         # without config, and the inline path keeps the three-way wording since
         # it is already reading config anyway.
+        if bot_creators.is_bot_thread(slot):
+            bot_why = bot_creators.refusal(state.get_slot(caller_key), slot, operation)
+            if bot_why == bot_creators.CHILD_AGENT_NOT_ALLOWED:
+                raise deny(
+                    "the agent this Bot's child runs is not on agent.child_bot_agents",
+                    bot_why,
+                )
+            if bot_why == bot_creators.NOT_MANAGER:
+                raise deny(
+                    "a Bot does not manage the Bot it created: it cannot be handed over, "
+                    "adopted or released",
+                    bot_why,
+                )
         fence_reason = _not_creator_reason(
             state, caller_key, caller_slot, precomputed_ownership_fenced
         )

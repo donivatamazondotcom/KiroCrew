@@ -279,7 +279,7 @@ The MCP tool writes `released` on an `idle` or `queued` row's line, never on a
 process exists.
 
 The row's `status` separates `working` / `queued` / `idle` / `closed` / `lost` /
-`unknown`. For a live row, `running` means the session still owns current execution,
+`unknown` / `refused`. For a live row, `running` means the session still owns current execution,
 not only a model turn: `activity` is a closed list naming `turn`, `admission`,
 `subagents`, `subagents_queued`, `workflow`, `synthesis`, `preparing`, `compaction`,
 `background_job`, `automation`, or `unknown`; `turn` is the actual model-turn fact,
@@ -3497,6 +3497,32 @@ Only the current binding is read. Ingest pulls only the pair the item holds, so 
 Closing a remote item (RFC §5c): after a write that closes a crew-bound item, the record route (`work_ledger_conductor._close_remote_item`, then `remote_ingest.close_remote_item`) records a `retire` on the CLOSED item with reason `owner_closed` or `item_closed` (operation `work_ledger_record.close`; the store admits these two reasons only on a closed item and every other reason only on an open one; the schema never offers them to a conductor), then sends `PATCH trust: false` to the pair the item held, then starts the close (`_schedule_closes`). When the retire did not record and the peer did not take that PATCH, `_resend_revoke` resends it in memory with the failed-close backoff until the peer takes it or `REVOKE_RESEND_SECS` (24 h, the ceiling on a grant's lifetime) passes; a hub restart drops the resend. `owner_closed` means the close ran in a turn that passes the `session_close(crew=)` gate (`agent.session_control` and `authorize_remote_dispatch`, verb `item_close`; any refusal or error reads as not the owner): the slot is deleted as soon as its crew reads connected. Any other reason (`item_closed`, and any reason not in `_CLOSE_AT_ONCE_REASONS`) is closed only when a full slot-list read shows the slot neither running nor waiting on an approval and the peer's `GET .../work-item` says `status: done`, or the list does not hold the slot (`_slot_idle_and_done`); a check that does not pass counts as a failed close and backs off. The entry is the same `retired` history entry a retire leaves, so `close_pending`, the boot and patrol sweep, `holds_retired_slot` and `destroy` all apply, across a hub restart. A closed item still bound to its crew with no such entry (the hub stopped between the close and its retire, or that retire did not land) is found by the same sweep, which records the retire itself with reason `item_closed` (`remote_puller._retire_left_bound`) once the item closed before this hub process started (`state.start_time`) or at least `LEFT_BOUND_GRACE_SECS` (600 s) ago, so a close this process made recently is left to its own step; the slot then closes as any `item_closed` entry does, its `trust: false` PATCH first, started as soon as that retire lands. This also reaches an item closed while the switch was off, or before closes recorded a retire. It records that retire only while the item's crew reads connected (`remote_ingest._crew_state`, checked just before the retire is written), so the close can follow at once: an item of a crew that is down stays as it was until the crew is back, and one whose crew was removed from this hub (no tunnel, so no status) stays as it was for good, with no retired entry and no `close_pending` on its row, as before. One try per slot an hour, kept apart from the close's own retries: a retire the store refuses (`retired_history_full`, for one) or that the sweep's time limit cuts off is tried again an hour later, not on each sweep, and a second sweep meanwhile leaves it to the first. That hour is in memory (`_LEFT_BOUND_DUE`): each sweep drops the entries whose hour has passed. Known limit: the grace is an age, not a handshake, so a close step stalled past it, or one whose own retire did not land, loses its `owner_closed` reason to the sweep's `item_closed`. A wake-turn close writes a `denied` audit row for `item_close` (the gate's own refusal); the close itself is `ok`.
 
 The read row of an item with retired bindings adds `redispatch_due` (open and unbound), `retired_crews` and `close_pending` (its retired slots not yet closed), compact rows included. The redispatch is the conductor's own `session_create(work_item=)`, so it needs a turn the owner sent, as every crew create does: a patrol wake shows `redispatch_due` and cannot place. Placement skips every crew in `retired_crews`, and its reply carries `previous_branch`, the retired worker's last pushed branch, for the seed; the conductor names a new branch, so two workers never push to one. The peer half (replacing a closed worker on the same crew, removing an empty `hub:` mailbox list) is wave 8b.
+
+## Bot creator reach
+
+`dashboard/bot_creators.py` holds which Bot created which, in
+`<crew home>/bot_creators.json`, and answers `_outside_reach` for every target in
+Bot-thread mode: such a target never falls through to the manager or the chain.
+`send`, `read`, `summary`, `status` and `close` for the creator, `send` for the
+child, both only between each Bot's DM-bound thread, with both sides'
+`member_id` and `memory_store` live and the child's `kiro_agent` on
+`agent.child_bot_agents`. `session_status` also lists the creator's Bots, each row
+with `bot`. One the caller may not reach reads `refused` with its `code`, and one
+with no open thread reads `closed` (`source: bot_creator`).
+
+- **Writes.** The gateway records an entry after `intent` and `record` on
+  `/api/internal/bot-creators` (strict internal, attested Bot thread). Each entry
+  carries a MAC under a subkey of the SEL trust root, so it does not survive a
+  move to another host, and a plain edit is dropped on load. The delete teardown
+  removes it. The file is on the sandbox's read-only leaves; with the sandbox off
+  a shell that can read the trust-root key can forge an entry.
+- **Reads.** The fence does no IO. `prewarm_enabled_check` refreshes a snapshot
+  that rebuilds only when the record file, the config or a child's `dm.json`
+  changed.
+- **Sends.** `send_to_target` queues a Bot-to-Bot send (never a steer), marks it
+  outside text, refuses a broadcast and caps each (sender, target) pair at 20 an
+  hour. A child's message gets a `[Message from Bot …]` line, and the same shape
+  in any peer-sent body is neutralized.
 
 ## Configuration
 

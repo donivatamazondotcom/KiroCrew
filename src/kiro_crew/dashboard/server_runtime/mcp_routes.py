@@ -203,6 +203,11 @@ def _register_mcp_routes(app: web.Application) -> None:
         "/api/resource-subscriptions/operator",
         _deferred("resource_subscriptions", "api_resource_subscriptions_operator"),
     )
+    for verb in ("intent", "record", "open"):
+        app.router.add_post(
+            f"/api/internal/bot-creators/{verb}",
+            _deferred("bot_creators_routes", f"api_bot_creators_{verb}"),
+        )
     app.router.add_get("/api/session-ledger", handlers.api_session_ledger_get)
     app.router.add_post("/api/session-ledger/record", handlers.api_session_ledger_record)
     app.router.add_get("/api/work-ledger", _deferred_work_ledger("api_work_ledger_get"))

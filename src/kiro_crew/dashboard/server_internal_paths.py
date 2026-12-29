@@ -182,6 +182,9 @@ _STRICT_INTERNAL_API_PATHS = frozenset(
         # cookie auth and are refused before the handler's own session
         # recognition can run.
         "/api/session-ledger",
+        # CLI-only (``kirocrew agent create`` and ``open-thread`` from a Bot's chat);
+        # no browser caller. Prefix matching covers "/intent", "/record" and "/open".
+        "/api/internal/bot-creators",
         # MCP-only (the three resource-subscription tools) and the
         # `kirocrew resource-subs` CLI; no browser caller. Prefix matching covers
         # "/remove" and "/operator". Without this entry the internal-secret calls

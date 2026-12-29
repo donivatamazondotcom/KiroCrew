@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from kiro_crew.config.loader import KiroCrewConfig
 from kiro_crew.config.resolution import DEGRADED_WHOLE_CONFIG
-from kiro_crew.dashboard import session_managers
+from kiro_crew.dashboard import bot_creators, session_managers
 from kiro_crew.dashboard.chat_utils import effective_session_key, slot_history_key
 from kiro_crew.dashboard.state import SlotOrigin
 from kiro_crew.execution_context import member_config_for_id
@@ -590,7 +590,13 @@ def _outside_reach(state: "DashboardState", slot: Any, caller_key: str, operatio
     ``agent.session_manager_chain`` on, a manager's manager reaches it too, up the line.
     A gap in the line (a manager that is not open, an undecided record, a loop, a line
     longer than :data:`MAX_MANAGER_CHAIN`) withholds reach.
+
+    A Bot's thread is answered by the Bot creator record alone
+    (:func:`bot_creators.reaches`): it has no manager, and it never falls through to
+    one, nor to the chain.
     """
+    if bot_creators.is_bot_thread(slot):
+        return not bot_creators.reaches(state.get_slot(caller_key), slot, operation)
     if operation not in HANDOFF_WIDENED_OPERATIONS:
         return _created_by_other(slot, caller_key)
     holder = session_managers.holder(slot)
@@ -983,6 +989,7 @@ async def prewarm_enabled_check() -> None:
         # disk read on the loop. Cached after that, so this is free.
         await asyncio.to_thread(session_managers.load)
         await refresh_manager_chain()
+        await bot_creators.refresh()
     except Exception:  # pragma: no cover - the gate re-reads and decides
         logger.debug("session-control config prewarm failed; the gate will read it inline")
 

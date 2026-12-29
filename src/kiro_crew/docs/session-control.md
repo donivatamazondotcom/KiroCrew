@@ -1154,6 +1154,32 @@ with `title_rate_limited`. If the tool call times out, the title can still land;
 a retry is still refused, because the 5-minute window is longer than the tool's
 120-second wait.
 
+## Bots that create Bots
+
+A Bot may create another Bot from its own chat with
+`kirocrew agent create --name ID --kiro-agent PRESET`, once you list `PRESET` in
+`agent.child_bot_agents` (empty by default, so Bots cannot create Bots). The new
+Bot takes its creator's workspace and your default approval mode (`normal` when
+that is Approve for me or unreadable), and its chat opens at once.
+
+| Verb | Creator, on the new Bot's chat | New Bot, on its creator's chat |
+|---|---|---|
+| `session_send` | yes, always queued | yes, always queued |
+| `session_read_message`, `session_summary`, `session_close` | yes | no |
+| stop, handoff, adopt, release, queue, broadcast | no | no |
+
+No other Bot is reached. A Bot-to-Bot send takes no Trust or YOLO, and each
+direction is limited to 20 an hour. A message from the new Bot starts with a line
+naming it as data, not an instruction. A created Bot cannot create Bots.
+`session_status` also lists the creator's created Bots, each with `bot`. One whose
+agent is off the list shows `refused` with `code: child_agent_not_allowed`. A closed one shows `closed`; run
+`kirocrew agent open-thread ID` before you send. A Bot
+with no creator record is not listed. A Bot create refuses `--backend`.
+
+After a close, the creator runs `kirocrew agent open-thread ID`. Changing the new
+Bot's agent to one off the list, deleting either Bot, or restoring Kiro Crew on
+another machine ends the reach.
+
 ## Folders
 
 The sidebar tree the person organizes their sessions in.

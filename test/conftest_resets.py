@@ -1998,3 +1998,12 @@ def _published_redaction_verdict_on():
     seams = sys.modules.get("kiro_crew.redaction_seams")
     if seams is not None:
         seams.publish(False)
+
+
+@pytest.fixture(autouse=True)
+def _reset_bot_creators_state():
+    """Reset ``bot_creators``' ``_intents``, ``_sends`` and ``_stamp``."""
+    yield
+    module = sys.modules.get("kiro_crew.dashboard.bot_creators")
+    if module is not None:
+        module.reset_for_tests()

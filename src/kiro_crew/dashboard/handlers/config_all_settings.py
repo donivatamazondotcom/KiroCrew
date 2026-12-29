@@ -136,6 +136,7 @@ READONLY_REASONS: dict[str, str] = {
     "agent.session_sharing": WHY_REACH,
     "agent.session_control": WHY_REACH,
     "agent.session_manager_chain": WHY_REACH,
+    "agent.child_bot_agents": WHY_REACH,
     "agent.member_dispatch": WHY_REACH,
     "agent.crew_panel": WHY_REACH,
     # Which direct messages share one session: one person's DM could read another's.

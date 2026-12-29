@@ -39,6 +39,9 @@ GET /api/resource-subscriptions api_resource_subscriptions_list
 POST /api/resource-subscriptions api_resource_subscribe
 POST /api/resource-subscriptions/remove api_resource_unsubscribe
 POST /api/resource-subscriptions/operator api_resource_subscriptions_operator
+POST /api/internal/bot-creators/intent api_bot_creators_intent
+POST /api/internal/bot-creators/record api_bot_creators_record
+POST /api/internal/bot-creators/open api_bot_creators_open
 HEAD /api/session-ledger api_session_ledger_get
 GET /api/session-ledger api_session_ledger_get
 POST /api/session-ledger/record api_session_ledger_record

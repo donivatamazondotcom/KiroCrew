@@ -307,7 +307,7 @@ def test_running_and_turn_running_slot_readers_are_enumerated() -> None:
                 ("session_control_queue.py", "queue_target"),
                 # Picks the card's running or idle Run now path, as the route does.
                 ("session_control_run_queued.py", "run_queued_target"),
-                ("session_control_parts/session_messaging.py", "send_to_target"),
+                ("session_control_parts/session_messaging.py", "_send_to_target"),
                 # Pre-pick idle check via _switch_target_busy (idle-only tool contract).
                 ("session_control_parts/model_switch.py", "set_model_target"),
                 # A pick waiting for a channel turn's end is left to the slot's
