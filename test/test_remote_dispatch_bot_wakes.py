@@ -76,14 +76,15 @@ def test_any_other_wake_may_not_create_or_send(env, kind):  # noqa: F811
 
 
 @pytest.mark.parametrize(
-    "marks",
+    "marks, code",
     [
-        {"_turn_opener_outside": True},
-        {"_turn_foreign_steered": True},
-        {"_turn_run_from_channel": True},
-        {"_turn_user_sent": True},
-        {"_turn_channel_origin": True},
-        {"_turn_channel_narrowed": True},
+        ({"_turn_opener_outside": True}, crew.OWNER_UNVERIFIABLE),
+        ({"_turn_foreign_steered": True}, crew.OWNER_UNVERIFIABLE),
+        ({"_turn_run_from_channel": True}, crew.OWNER_UNVERIFIABLE),
+        ({"_turn_user_sent": True}, crew.OWNER_UNVERIFIABLE),
+        # A channel mark is refused earlier, at the resolver.
+        ({"_turn_channel_origin": True}, "channel_caller"),
+        ({"_turn_channel_narrowed": True}, "channel_caller"),
     ],
     ids=[
         "outside_opener",
@@ -94,15 +95,13 @@ def test_any_other_wake_may_not_create_or_send(env, kind):  # noqa: F811
         "channel_narrowed",
     ],
 )
-def test_a_counted_wake_reached_from_outside_refuses_every_verb(env, marks):  # noqa: F811
+def test_a_counted_wake_reached_from_outside_refuses_every_verb(env, marks, code):  # noqa: F811
     _counted_wake(env.caller, "checkin")
     for attr, value in marks.items():
         setattr(env.caller, attr, value)
     for verb in ("create", "send", "list", "read"):
         body = _CREATE_BODY if verb == "create" else None
-        caller, code = _authorize(env, env.caller, verb, body)
-        # A channel mark is refused earlier, at the resolver (``channel_caller``).
-        assert caller == "" and code in (crew.OWNER_UNVERIFIABLE, "channel_caller"), verb
+        assert _authorize(env, env.caller, verb, body) == ("", code), verb
 
 
 def test_a_counted_job_wake_a_card_started_refuses(env):  # noqa: F811
@@ -148,6 +147,19 @@ def test_a_crew_read_on_a_counted_wake_narrows_it(env, messages):  # noqa: F811
     for verb in ("stop", "close"):
         status, body = _verb(env, verb, target)
         assert status == 200, (verb, body)
+
+
+def test_a_refused_crew_read_still_narrows_the_wake(env):  # noqa: F811
+    target = _dispatched(env)
+    env.peer.reply(
+        "GET", "api/chat/slots/chat-77", 500, {"error": "peer-authored text", "code": "boom"}
+    )
+    _counted_wake(env.caller, "checkin")
+    status, body = _verb(env, "read", target)
+    assert status >= 400, body
+    assert env.caller._turn_wake_kind == crew.AFTER_READ
+    assert _authorize(env, env.caller, "create", _CREATE_BODY) == ("", crew.OWNER_UNVERIFIABLE)
+    assert _authorize(env, env.caller, "send") == ("", crew.OWNER_UNVERIFIABLE)
 
 
 def test_a_read_on_an_uncounted_wake_leaves_the_mark(env):  # noqa: F811
@@ -314,6 +326,8 @@ async def test_a_real_check_in_turn_may_create_and_a_steer_ends_it(tmp_path):
             "the chat turn completing",
         )
     assert seen == [True, False]
+    # The steer already cleared it; the exit clear is pinned by
+    # test_a_turn_records_its_wake_kind_and_clears_it.
     assert slot._turn_wake_kind == ""
 
 
