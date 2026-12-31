@@ -36,6 +36,7 @@ from test_remote_dispatch_bots import (  # noqa: F401 -- env is a fixture
     _wake_turn,
     env,
 )
+from chat_test_helpers import _make_state as _make_mate_state
 from test_session_control_crew import _request
 
 from kiro_crew.dashboard import session_control_replay
@@ -53,7 +54,7 @@ def _counted_wake(slot, kind):
 
 
 @pytest.mark.parametrize("kind", COUNTED)
-def test_a_counted_wake_may_run_every_bot_verb(env, kind):
+def test_a_counted_wake_may_run_every_bot_verb(env, kind):  # noqa: F811
     target = _dispatched(env)
     env.peer.reply("GET", "api/chat/slots/chat-77", 200, {"messages": []})
     _counted_wake(env.caller, kind)
@@ -66,7 +67,7 @@ def test_a_counted_wake_may_run_every_bot_verb(env, kind):
 
 
 @pytest.mark.parametrize("kind", ["", "user_action", "app", "notice", crew.AFTER_READ, "bogus"])
-def test_any_other_wake_may_not_create_or_send(env, kind):
+def test_any_other_wake_may_not_create_or_send(env, kind):  # noqa: F811
     _counted_wake(env.caller, kind)
     for verb in ("create", "send"):
         body = _CREATE_BODY if verb == "create" else None
@@ -81,19 +82,30 @@ def test_any_other_wake_may_not_create_or_send(env, kind):
         {"_turn_foreign_steered": True},
         {"_turn_run_from_channel": True},
         {"_turn_user_sent": True},
+        {"_turn_channel_origin": True},
+        {"_turn_channel_narrowed": True},
     ],
-    ids=["outside_opener", "foreign_steer", "channel_run", "another_person"],
+    ids=[
+        "outside_opener",
+        "foreign_steer",
+        "channel_run",
+        "another_person",
+        "channel_origin",
+        "channel_narrowed",
+    ],
 )
-def test_a_counted_wake_reached_from_outside_refuses_every_verb(env, marks):
+def test_a_counted_wake_reached_from_outside_refuses_every_verb(env, marks):  # noqa: F811
     _counted_wake(env.caller, "checkin")
     for attr, value in marks.items():
         setattr(env.caller, attr, value)
     for verb in ("create", "send", "list", "read"):
         body = _CREATE_BODY if verb == "create" else None
-        assert _authorize(env, env.caller, verb, body) == ("", crew.OWNER_UNVERIFIABLE), verb
+        caller, code = _authorize(env, env.caller, verb, body)
+        # A channel mark is refused earlier, at the resolver (``channel_caller``).
+        assert caller == "" and code in (crew.OWNER_UNVERIFIABLE, "channel_caller"), verb
 
 
-def test_a_counted_job_wake_a_card_started_refuses(env):
+def test_a_counted_job_wake_a_card_started_refuses(env):  # noqa: F811
     _counted_wake(env.caller, "checkin")
     env.caller._turn_job_wake = True
     env.caller._wake_card_wrote = True
@@ -102,7 +114,7 @@ def test_a_counted_job_wake_a_card_started_refuses(env):
 
 
 @pytest.mark.parametrize("clear", [end_goal_checkin, forget_turn_requester])
-def test_other_text_joining_the_wake_ends_its_reach(env, clear):
+def test_other_text_joining_the_wake_ends_its_reach(env, clear):  # noqa: F811
     _counted_wake(env.caller, "checkin")
     clear(env.caller)
     assert env.caller._turn_wake_kind == ""
@@ -111,7 +123,7 @@ def test_other_text_joining_the_wake_ends_its_reach(env, clear):
     assert _authorize(env, env.caller, "read") == (env.caller.key, "")
 
 
-def test_a_refusal_notice_for_the_bound_turn_ends_its_reach(env):
+def test_a_refusal_notice_for_the_bound_turn_ends_its_reach(env):  # noqa: F811
     from kiro_crew.slack.turn_requester import bind_turn_slot, end_bound_goal_checkin
 
     _counted_wake(env.caller, "worker_report")
@@ -121,7 +133,7 @@ def test_a_refusal_notice_for_the_bound_turn_ends_its_reach(env):
 
 
 @pytest.mark.parametrize("messages", [[], [{"role": "assistant", "content": "Done: built"}]])
-def test_a_crew_read_on_a_counted_wake_narrows_it(env, messages):
+def test_a_crew_read_on_a_counted_wake_narrows_it(env, messages):  # noqa: F811
     target = _dispatched(env)
     env.peer.reply("GET", "api/chat/slots/chat-77", 200, {"messages": messages})
     _counted_wake(env.caller, "checkin")
@@ -138,7 +150,7 @@ def test_a_crew_read_on_a_counted_wake_narrows_it(env, messages):
         assert status == 200, (verb, body)
 
 
-def test_a_read_on_an_uncounted_wake_leaves_the_mark(env):
+def test_a_read_on_an_uncounted_wake_leaves_the_mark(env):  # noqa: F811
     target = _dispatched(env)
     env.peer.reply("GET", "api/chat/slots/chat-77", 200, {"messages": []})
     _counted_wake(env.caller, "")
@@ -147,7 +159,7 @@ def test_a_read_on_an_uncounted_wake_leaves_the_mark(env):
     assert env.caller._turn_wake_kind == ""
 
 
-def test_a_create_replayed_after_a_read_is_refused(env):
+def test_a_create_replayed_after_a_read_is_refused(env):  # noqa: F811
     _counted_wake(env.caller, crew.AFTER_READ)
     request = _request(env.state, _key(env.caller), body=_CREATE_BODY)
     refused = asyncio.run(
@@ -156,7 +168,7 @@ def test_a_create_replayed_after_a_read_is_refused(env):
     assert refused is not None and crew.OWNER_UNVERIFIABLE in refused.body.decode()
 
 
-def test_an_unlisted_bot_or_a_conductor_chat_gains_nothing(env):
+def test_an_unlisted_bot_or_a_conductor_chat_gains_nothing(env):  # noqa: F811
     other = _thread(env.state, OTHER)
     _counted_wake(other, "checkin")
     assert _authorize(env, other, "create", _CREATE_BODY) == ("", "owner_only")
@@ -178,12 +190,12 @@ def test_an_unlisted_bot_or_a_conductor_chat_gains_nothing(env):
         ("item_close", None),
     ],
 )
-def test_a_counted_wake_keeps_out_of_the_conductors_calls(env, verb, body):
+def test_a_counted_wake_keeps_out_of_the_conductors_calls(env, verb, body):  # noqa: F811
     _counted_wake(env.caller, "checkin")
     assert _authorize(env, env.caller, verb, body) == ("", crew.CONDUCTOR_MODE_ONLY)
 
 
-def test_a_real_slot_carries_the_mark(env):
+def test_a_real_slot_carries_the_mark(env):  # noqa: F811
     slot = env.state.get_or_create_slot("chat-real")
     assert slot._turn_wake_kind == ""
     slot._turn_wake_kind = "checkin"
@@ -235,11 +247,103 @@ def test_dispatch_hidden_turn_names_the_wake_kind(goal_checkin, wake_kind, expec
     assert mate_welcome.hidden_wake_kind(goal_checkin, wake_kind) == expected
 
 
-def test_only_the_worker_report_wake_names_a_kind():
-    import inspect
+@pytest.mark.parametrize(
+    "kwargs, expected",
+    [
+        ({"goal_checkin": True}, "checkin"),
+        ({"wake_kind": "worker_report"}, "worker_report"),
+        ({}, ""),
+    ],
+    ids=["checkin", "worker_report", "none"],
+)
+@pytest.mark.asyncio
+async def test_dispatch_hidden_turn_hands_run_chat_the_wake_kind(tmp_path, kwargs, expected):
+    from unittest.mock import patch
 
-    from kiro_crew.dashboard import mate_thread_wakes
+    from test_mate_welcome import MATE_SLUG, _bind_thread
 
-    source = inspect.getsource(mate_thread_wakes)
-    assert source.count("wake_kind=") == 1
-    assert 'wake_kind="worker_report"' in source
+    from kiro_crew.dashboard import mate_welcome
+    from kiro_crew.agent_files import ASSISTANT_MEMBER_NAME
+
+    state = _make_mate_state(tmp_path)
+    slot = _bind_thread(state, MATE_SLUG, ASSISTANT_MEMBER_NAME)
+    seen: list[str] = []
+
+    async def fake_run_chat(_state, _slot, _message, **kw):
+        seen.append(kw["_wake_kind"])
+
+    with patch("kiro_crew.dashboard.chat._run_chat", fake_run_chat):
+        assert mate_welcome.dispatch_hidden_turn(
+            state, slot, "[Heartbeat]", human_seen=False, **kwargs
+        )
+        await slot.task
+    assert seen == [expected]
+
+
+@pytest.mark.asyncio
+async def test_a_real_check_in_turn_may_create_and_a_steer_ends_it(tmp_path):
+    """Test 8 at the real boundary: the turn's own marks at the model call."""
+    from kiro_crew.dashboard.chat import _run_chat
+
+    state, client = _make_turn_state(tmp_path)
+    slot = _make_slot()
+    _set_stream(client, [LLMEvent(kind=EVENT_TEXT_CHUNK, text="Done."), _complete_event()])
+    seen: list[bool] = []
+    stream = client.stream.side_effect
+
+    def _record(*args, **kw):
+        listed = crew._no_person_wake(slot)
+        seen.append(listed and crew._listed_bot_wake_may("create", slot))
+        end_goal_checkin(slot)  # a steer joins the running turn
+        seen.append(crew._listed_bot_wake_may("create", slot))
+        return stream(*args, **kw)
+
+    client.stream.side_effect = _record
+    with _patch_stats():
+        await finished(
+            _run_chat(
+                state,
+                slot,
+                "[Heartbeat]",
+                _synthetic_payload=True,
+                _text_injected=True,
+                _turn_actor="gateway",
+                _goal_checkin=True,
+                _wake_kind="checkin",
+            ),
+            "the chat turn completing",
+        )
+    assert seen == [True, False]
+    assert slot._turn_wake_kind == ""
+
+
+@pytest.mark.asyncio
+async def test_an_app_wake_given_a_kind_by_mistake_still_may_not_create(tmp_path):
+    """Test 10: an app's hidden turn is outside text whatever kind it carries."""
+    from kiro_crew.dashboard.chat import _run_chat
+
+    state, client = _make_turn_state(tmp_path)
+    slot = _make_slot()
+    _set_stream(client, [LLMEvent(kind=EVENT_TEXT_CHUNK, text="Done."), _complete_event()])
+    seen: list[bool] = []
+    stream = client.stream.side_effect
+
+    def _record(*args, **kw):
+        seen.append(crew._listed_bot_wake_may("create", slot))
+        return stream(*args, **kw)
+
+    client.stream.side_effect = _record
+    with _patch_stats():
+        await finished(
+            _run_chat(
+                state,
+                slot,
+                "app wake",
+                _synthetic_payload=True,
+                _text_injected=True,
+                _turn_actor="app",
+                _wake_kind="checkin",
+            ),
+            "the chat turn completing",
+        )
+    assert seen == [False]

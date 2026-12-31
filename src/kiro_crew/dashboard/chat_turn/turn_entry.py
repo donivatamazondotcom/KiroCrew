@@ -387,10 +387,8 @@ async def _turn_open(turn: _ChatTurn) -> _Flow | None:
         # (``mate_welcome.dispatch_hidden_turn``), never from the slot.
         slot._turn_goal_checkin = turn._goal_checkin is True
         # Which of a Bot's own wakes this is, from this turn's own dispatch; only a
-        # counted kind is kept (``remote_dispatch_routes.BOT_WAKE_KINDS``).
-        slot._turn_wake_kind = (
-            turn._wake_kind if turn._wake_kind in _BOT_WAKE_KINDS else ""
-        )
+        # counted kind is kept (``slack.turn_requester.BOT_WAKE_KINDS``).
+        slot._turn_wake_kind = turn._wake_kind if turn._wake_kind in _BOT_WAKE_KINDS else ""
         bind_turn_slot(slot)
         slot._turn_channel_origin = bool(_directive_channel_origin)
         slot._turn_user_sent = bool(_directive_user_origin) and not _directive_channel_origin

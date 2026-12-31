@@ -361,6 +361,8 @@ class TestHiddenKickoff:
                     "_sound_automation": None,
                     # Not a check-in: no self-apply list skips a card in it.
                     "_goal_checkin": False,
+                    # Not a counted wake: no crew= reach beyond read.
+                    "_wake_kind": "",
                 },
             )
         ]
@@ -397,6 +399,8 @@ class TestHiddenKickoff:
                     "_sound_automation": None,
                     # Not a check-in: no self-apply list skips a card in it.
                     "_goal_checkin": False,
+                    # Not a counted wake: no crew= reach beyond read.
+                    "_wake_kind": "",
                 },
             )
         ]

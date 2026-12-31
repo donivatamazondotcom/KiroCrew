@@ -854,7 +854,7 @@ class _ChatSlot:
     _turn_owner_sent: bool
     #: The turn running now is one of a Bot's own check-ins (``goal_reminder.fire``).
     _turn_goal_checkin: bool
-    #: Which of a Bot's own wakes is running (``remote_dispatch_routes.BOT_WAKE_KINDS``),
+    #: Which of a Bot's own wakes is running (``slack.turn_requester.BOT_WAKE_KINDS``),
     #: or ``""``; ``after_read`` once a crew= read narrowed it.
     _turn_wake_kind: str
     #: The turn running now is one the agent started on its own between prompts

@@ -412,7 +412,9 @@ def dispatch_hidden_turn(
     *goal_checkin* marks the turn as one of the crewmate's own check-ins
     (``goal_reminder.fire`` alone passes it): the turn sets
     ``slot._turn_goal_checkin``, the one turn a self-apply list may skip a card in
-    (``handlers.guide.REQ_CHECKIN_TURN``).
+    (``handlers.guide.REQ_CHECKIN_TURN``). It also makes the turn a counted wake
+    (``_turn_wake_kind = "checkin"``), which lets a listed Bot run every Bot
+    ``crew=`` verb. *wake_kind* names another counted wake (``"worker_report"``).
 
     *sound_automation* is a server-only sound hint for runtime-authored turns such
     as worker reports and an app's Bot wake. ``None`` lets the turn actor decide,

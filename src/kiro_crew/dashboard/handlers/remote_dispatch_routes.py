@@ -299,7 +299,6 @@ def _no_person_wake(slot: Any) -> bool:
     )
 
 
-
 #: The mark after a ``crew=`` read on such a wake: list, stop and close only, so a
 #: remote session's output cannot start or steer remote work in the same turn.
 AFTER_READ = "after_read"
@@ -328,8 +327,8 @@ def _listed_bot_wake_may(verb: str, slot: Any) -> bool:
 def _narrow_after_read(state: "DashboardState", caller: str) -> None:
     """A ``crew=`` read on a counted wake narrows the rest of it (:data:`AFTER_READ`).
 
-    Every successful read, whatever the page holds. Only the wake mark changes;
-    ``_turn_goal_checkin`` is left as it is.
+    Every read attempt, whatever the page holds or the peer answers. Only the wake
+    mark changes; ``_turn_goal_checkin`` is left as it is.
     """
     slot = state.get_slot(caller)
     if slot is not None and getattr(slot, "_turn_wake_kind", "") in BOT_WAKE_KINDS:
@@ -1418,12 +1417,11 @@ async def handle_crew_call(request: web.Request, verb: str, body: dict[str, Any]
         elif verb == "create":
             result = await _create(state, mgr, caller, instance_id, body, board=board)
         elif verb == "send":
-            result = await _send(
-                mgr, instance_id, slot, body, temporary=_bot_caller(state, caller)
-            )
+            result = await _send(mgr, instance_id, slot, body, temporary=_bot_caller(state, caller))
         elif verb == "read":
-            result = await _read(mgr, instance_id, slot, limit, since)
+            # Before the read: a refusal can carry the peer's own error text too.
             _narrow_after_read(state, caller)
+            result = await _read(mgr, instance_id, slot, limit, since)
         elif verb == "stop":
             result = await _stop(mgr, instance_id, slot)
         elif verb == "close":
