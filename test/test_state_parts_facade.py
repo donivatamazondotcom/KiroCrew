@@ -780,6 +780,7 @@ _BASE_SLOT_DEFAULTS: dict[str, tuple[str, str | None]] = {
     "_run_started_wall": ("value", "None"),
     "_turn_owner_sent": ("value", "False"),
     "_turn_goal_checkin": ("value", "False"),
+    "_turn_wake_kind": ("value", "''"),
     "_turn_agent_started": ("value", "False"),
     "_turn_kas_wake_sid": ("value", "''"),
     "_kas_typed_mark": ("value", "None"),

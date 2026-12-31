@@ -53,7 +53,7 @@ def woken(monkeypatch):
 
     monkeypatch.setattr(mate_welcome, "app_is_stopping", lambda state: False)
 
-    def _dispatch(state, slot, prompt, *, human_seen, sound_automation=None):
+    def _dispatch(state, slot, prompt, *, human_seen, sound_automation=None, wake_kind=""):
         assert sound_automation is True
         turns.append((slot.key, prompt))
 

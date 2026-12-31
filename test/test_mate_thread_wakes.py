@@ -90,6 +90,7 @@ def dispatched(monkeypatch):
         heartbeat=False,
         actor="gateway",
         sound_automation=None,
+        wake_kind="",
     ):
         calls.append((slot.key, prompt))
 

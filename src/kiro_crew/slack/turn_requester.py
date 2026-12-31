@@ -102,6 +102,13 @@ def bind_turn_slot(slot: Any) -> None:
     _TURN_SLOT.set(slot)
 
 
+#: A Bot's own wakes that may run every Bot ``crew=`` verb (``slot._turn_wake_kind``):
+#: its check-ins and its workers' reports. Set only by the gateway's own dispatch
+#: (``mate_welcome.dispatch_hidden_turn``), cleared by :func:`end_goal_checkin` and at
+#: every turn exit; read by ``remote_dispatch_routes``.
+BOT_WAKE_KINDS = frozenset({"checkin", "worker_report"})
+
+
 def end_goal_checkin(slot: Any) -> None:
     """*slot*'s running turn stops being one of a Bot's own check-ins: outside text reached it.
 
@@ -114,6 +121,8 @@ def end_goal_checkin(slot: Any) -> None:
     """
     if slot is not None:
         slot._turn_goal_checkin = False
+        # A Bot's wake loses its crew= reach the same way (``remote_dispatch_routes``).
+        slot._turn_wake_kind = ""
 
 
 def end_bound_goal_checkin() -> None:

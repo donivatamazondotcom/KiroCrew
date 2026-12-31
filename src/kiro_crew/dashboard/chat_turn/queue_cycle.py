@@ -936,6 +936,7 @@ async def _end_turn_tail(
     slot._turn_owner_sent = False
     # The check-in mark lets a self-apply list skip a card, so it goes the same way.
     slot._turn_goal_checkin = False
+    slot._turn_wake_kind = ""
     slot._turn_mode_opener = False
     # A healthy `wait` clears its own state with a final keepalive ping, but
     # that ping is best-effort and cannot run at all if the MCP subprocess died

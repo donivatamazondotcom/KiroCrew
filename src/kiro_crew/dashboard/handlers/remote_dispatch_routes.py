@@ -72,6 +72,7 @@ from kiro_crew.remote_dispatch import (
     remote_dispatch_enabled,
 )
 from kiro_crew.sel import sel
+from kiro_crew.slack.turn_requester import BOT_WAKE_KINDS
 
 if TYPE_CHECKING:
     from kiro_crew.dashboard.state import DashboardState
@@ -298,6 +299,43 @@ def _no_person_wake(slot: Any) -> bool:
     )
 
 
+
+#: The mark after a ``crew=`` read on such a wake: list, stop and close only, so a
+#: remote session's output cannot start or steer remote work in the same turn.
+AFTER_READ = "after_read"
+
+#: What a wake may still run once it has read a remote session.
+_AFTER_READ_VERBS = frozenset({"list", "stop", "close"})
+
+
+def _listed_bot_wake_may(verb: str, slot: Any) -> bool:
+    """Whether a listed Bot's turn no person sent may run *verb* with ``crew=``.
+
+    ``read`` keeps its rule (:func:`_no_person_wake`). Every other Bot verb also
+    needs one of the Bot's own counted wakes (:data:`BOT_WAKE_KINDS`), or, after a
+    ``crew=`` read on one, a verb that sends no text (:data:`AFTER_READ`).
+    """
+    if not _no_person_wake(slot):
+        return False
+    if verb == "read":
+        return True
+    kind = getattr(slot, "_turn_wake_kind", "")
+    if kind in BOT_WAKE_KINDS:
+        return True
+    return kind == AFTER_READ and verb in _AFTER_READ_VERBS
+
+
+def _narrow_after_read(state: "DashboardState", caller: str) -> None:
+    """A ``crew=`` read on a counted wake narrows the rest of it (:data:`AFTER_READ`).
+
+    Every successful read, whatever the page holds. Only the wake mark changes;
+    ``_turn_goal_checkin`` is left as it is.
+    """
+    slot = state.get_slot(caller)
+    if slot is not None and getattr(slot, "_turn_wake_kind", "") in BOT_WAKE_KINDS:
+        slot._turn_wake_kind = AFTER_READ
+
+
 async def authorize_remote_dispatch(
     request: web.Request, verb: str, body: dict[str, Any] | None = None
 ) -> str:
@@ -424,7 +462,7 @@ async def authorize_remote_dispatch(
             "to a crew; only the conductor that owns the ledger can",
         )
     reason = owner_unverifiable_reason(slot)
-    if reason and not (listed and verb == "read" and _no_person_wake(slot)):
+    if reason and not (listed and _listed_bot_wake_may(verb, slot)):
         _audit(caller_key, verb, "denied", error=OWNER_UNVERIFIABLE)
         raise CrewCallError(
             403,
@@ -1385,6 +1423,7 @@ async def handle_crew_call(request: web.Request, verb: str, body: dict[str, Any]
             )
         elif verb == "read":
             result = await _read(mgr, instance_id, slot, limit, since)
+            _narrow_after_read(state, caller)
         elif verb == "stop":
             result = await _stop(mgr, instance_id, slot)
         elif verb == "close":

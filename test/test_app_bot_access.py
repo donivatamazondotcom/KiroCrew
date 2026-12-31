@@ -403,6 +403,7 @@ def wake_world(monkeypatch):
         human_seen,
         actor="gateway",
         sound_automation=None,
+        wake_kind="",
     ):
         dispatched.append(
             {

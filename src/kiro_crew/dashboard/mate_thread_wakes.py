@@ -938,6 +938,7 @@ async def _flush(state: Any, key: str) -> None:
                 ),
                 human_seen=False,
                 sound_automation=True,
+                wake_kind="worker_report",
             )
             for names in sign_in_names.values():
                 _sign_in_told(state).setdefault(key, set()).update(names)

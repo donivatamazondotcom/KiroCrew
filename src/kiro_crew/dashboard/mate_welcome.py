@@ -378,6 +378,11 @@ def app_is_stopping(state: Any) -> bool:
     return process_shutdown_requested(getattr(state, "sessions", None))
 
 
+def hidden_wake_kind(goal_checkin: bool, wake_kind: str) -> str:
+    """The wake kind a hidden turn carries: ``checkin`` for a check-in, else *wake_kind*."""
+    return "checkin" if goal_checkin else wake_kind
+
+
 def dispatch_hidden_turn(
     state: Any,
     slot: Any,
@@ -388,6 +393,7 @@ def dispatch_hidden_turn(
     mirror_reply_only: bool = False,
     sound_automation: bool | None = None,
     goal_checkin: bool = False,
+    wake_kind: str = "",
 ) -> bool:
     """Run *prompt* as one gateway-authored turn in *slot*, with no user row for it.
 
@@ -457,6 +463,7 @@ def dispatch_hidden_turn(
                 _mirror_reply_only=mirror_reply_only,
                 _sound_automation=sound_automation,
                 _goal_checkin=goal_checkin,
+                _wake_kind=hidden_wake_kind(goal_checkin, wake_kind),
             ),
         ),
     )

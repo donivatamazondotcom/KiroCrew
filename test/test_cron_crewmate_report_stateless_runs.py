@@ -48,7 +48,7 @@ def wakes_sent(monkeypatch):
     sent: list[str] = []
     from kiro_crew.dashboard import mate_welcome
 
-    def _dispatch(state, slot, prompt, *, human_seen, sound_automation=None):
+    def _dispatch(state, slot, prompt, *, human_seen, sound_automation=None, wake_kind=""):
         sent.append(prompt)
         return True
 
