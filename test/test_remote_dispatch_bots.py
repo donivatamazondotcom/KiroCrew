@@ -351,21 +351,22 @@ def test_an_owner_mark_cleared_mid_turn_refuses_the_next_send(env):
 async def test_a_turn_records_its_openers_verdict_and_clears_it(
     tmp_path, monkeypatch, kwargs, outside
 ):
-    # The turn's phases run with the runner module's globals (``chat_turn`` facade).
-    from kiro_crew.dashboard import chat_runner
     from kiro_crew.dashboard.chat import _run_chat
 
     state, client = _make_turn_state(tmp_path)
     slot = _make_slot()
     _set_stream(client, [LLMEvent(kind=EVENT_TEXT_CHUNK, text="Done."), _complete_event()])
     seen: list[bool] = []
-    real = chat_runner.note_turn_opener
+    stream = client.stream.side_effect
 
-    def _record(noted_slot, *args, **kw):
-        seen.append(noted_slot._turn_opener_outside)
-        return real(noted_slot, *args, **kw)
+    # The verdict as the model is called, after the opener is judged. No runner
+    # name is rebound: ``turn_entry`` imports its helpers, so a patch of the
+    # runner would not reach them (test_chat_runner_composition_contract).
+    def _record(*args, **kw):
+        seen.append(slot._turn_opener_outside)
+        return stream(*args, **kw)
 
-    monkeypatch.setattr(chat_runner, "note_turn_opener", _record)
+    client.stream.side_effect = _record
     with _patch_stats():
         await finished(_run_chat(state, slot, "hello", **kwargs), "the chat turn completing")
     assert seen == [outside]
