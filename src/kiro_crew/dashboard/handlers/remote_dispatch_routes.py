@@ -835,6 +835,20 @@ async def _fenced_target_or_item(
         raise
 
 
+def _bot_caller(state: "DashboardState", caller: str) -> bool:
+    """Whether *caller*, already admitted, is a listed Bot's own thread.
+
+    ``authorize_remote_dispatch`` admits a Bot's DM thread only as a listed Bot.
+    Its crew sessions are temporary: incognito still reads the crew's stored
+    memory, and replies land in the Bot's private thread (RFC 5.5, 5.7). A caller
+    slot that is gone by now reads as a Bot, so the mode fails closed.
+    """
+    from kiro_crew import members as members_mod
+
+    slot = state.get_slot(caller)
+    return slot is None or getattr(slot, "mode", "") == members_mod.DM_SLOT_MODE
+
+
 async def _create(
     state: "DashboardState",
     mgr: Any,
@@ -886,15 +900,9 @@ async def _create(
                 "crew_dispatch_limit",
                 f"this session already holds {MAX_CREW_SLOTS_PER_CALLER} crew sessions; close one first",
             )
-    from kiro_crew import members as members_mod
     from kiro_crew.config.loader import KiroCrewConfig
 
-    caller_slot = state.get_slot(caller)
-    if getattr(caller_slot, "mode", "") == members_mod.DM_SLOT_MODE:
-        # A Bot's own thread passed the gate only as a listed Bot
-        # (``authorize_remote_dispatch`` refuses every other DM thread). Its crew
-        # session is temporary: incognito still reads the crew's stored memory, and
-        # replies land in the Bot's private thread (RFC 5.5, 5.7).
+    if _bot_caller(state, caller):
         memory_mode = "temporary"
     else:
         memory_mode = (await asyncio.to_thread(KiroCrewConfig.load)).dashboard.default_memory_mode
@@ -995,7 +1003,9 @@ async def _create(
     return result
 
 
-async def _send(mgr: Any, instance_id: str, slot: str, body: dict[str, Any]) -> dict[str, Any]:
+async def _send(
+    mgr: Any, instance_id: str, slot: str, body: dict[str, Any], *, temporary: bool = False
+) -> dict[str, Any]:
     message = body.get("message")
     if not isinstance(message, str) or not message.strip():
         raise CrewCallError(400, "message_required", "message is required")
@@ -1013,6 +1023,10 @@ async def _send(mgr: Any, instance_id: str, slot: str, body: dict[str, Any]) -> 
     }
     if steer:
         peer_body["steer"] = True
+    if temporary:
+        # A crew restart drops a temporary slot, and the send that recreates it
+        # takes the mode from this body (``chat_send``), not from the create.
+        peer_body["memory_mode"] = "temporary"
     if _ignores_turn_origin(_PEER_VERSIONS.get(instance_id, "")):
         # The one deliberate version floor: a crew that silently drops the
         # agent-origin mark would run this turn with a person's rights.
@@ -1366,7 +1380,9 @@ async def handle_crew_call(request: web.Request, verb: str, body: dict[str, Any]
         elif verb == "create":
             result = await _create(state, mgr, caller, instance_id, body, board=board)
         elif verb == "send":
-            result = await _send(mgr, instance_id, slot, body)
+            result = await _send(
+                mgr, instance_id, slot, body, temporary=_bot_caller(state, caller)
+            )
         elif verb == "read":
             result = await _read(mgr, instance_id, slot, limit, since)
         elif verb == "stop":
