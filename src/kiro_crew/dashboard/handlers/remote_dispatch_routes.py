@@ -233,7 +233,74 @@ async def refuse_if_switched_off(caller: str, verb: str) -> web.Response | None:
     return None
 
 
-async def authorize_remote_dispatch(request: web.Request, verb: str) -> str:
+def listed_bot_caller(slot: Any) -> bool:
+    """Whether *slot* is the own DM thread of a Bot the owner listed for ``crew=``.
+
+    All of: a crewmate thread, not opened on another caller's behalf, its agent on
+    ``work_ledger.remote_dispatch_bots``, and the slot its DM binding names. A
+    helper or a chat that only carries a listed Bot's name is not one. Fails
+    closed. Blocking: it reads the config and the binding.
+    """
+    from kiro_crew import members as members_mod
+    from kiro_crew.config.loader import KiroCrewConfig
+    from kiro_crew.dashboard.mate_thread_wakes import is_crewmate_thread
+
+    if not is_crewmate_thread(slot):
+        return False
+    if bool(getattr(slot, "_lineage_minted", False)) or str(getattr(slot, "_created_by", "") or ""):
+        return False
+    try:
+        if slot.agent not in KiroCrewConfig.load().work_ledger.remote_dispatch_bots:
+            return False
+        binding = members_mod.read_dm_binding_for_slot(slot.key)
+    except Exception:
+        logger.info("listed bot check unreadable for %s", slot.key, exc_info=True)
+        return False
+    return binding is not None and binding.get("member") == slot.agent
+
+
+def _listed_bot_may(verb: str, body: dict[str, Any] | None) -> bool:
+    """Whether a listed Bot may run *verb*: the five session verbs and ``list``.
+
+    A create names a crew and carries no ``work_item`` or ``requires``: a bound or
+    hub-placed create, a retire and a remote item close stay the conductor's.
+    """
+    if verb == "create":
+        return (
+            body is not None
+            and has_crew(body)
+            and body.get("work_item") is None
+            and body.get("requires") is None
+        )
+    return verb in ("list", "send", "read", "stop", "close")
+
+
+def _no_person_wake(slot: Any) -> bool:
+    """Whether the running turn was sent by no person and holds nothing from outside.
+
+    The gateway's own marks: not user-sent, an opener ``opener_is_outside`` cleared
+    (``_turn_opener_outside``), nothing outside steered in, and not the read of a
+    channel-started workflow run or a channel's text, and not the wake of a job a
+    card, app or untrusted sender's turn may have started. An unset opener mark
+    (every slot between turns) reads as outside.
+    """
+    from kiro_crew.dashboard.background_tasks import wake_withholds_grants
+
+    if getattr(slot, "_turn_job_wake", False) is True and wake_withholds_grants(slot):
+        return False
+    return (
+        getattr(slot, "_turn_user_sent", False) is not True
+        and getattr(slot, "_turn_opener_outside", True) is False
+        and getattr(slot, "_turn_foreign_steered", False) is not True
+        and getattr(slot, "_turn_run_from_channel", False) is not True
+        and getattr(slot, "_turn_channel_origin", False) is not True
+        and getattr(slot, "_turn_channel_narrowed", False) is not True
+    )
+
+
+async def authorize_remote_dispatch(
+    request: web.Request, verb: str, body: dict[str, Any] | None = None
+) -> str:
     """The verified caller's slot key, or raise :class:`CrewCallError` (403/409).
 
     RFC §4: only an owner-minted dashboard session may use ``crew=``. The arms:
@@ -264,6 +331,13 @@ async def authorize_remote_dispatch(request: web.Request, verb: str) -> str:
 
     Arms 1-7 refuse first, with their own codes, so a refusal still says which
     rule a caller fails.
+
+    A listed Bot's own thread (:func:`listed_bot_caller`, *body* is the request's)
+    skips the member-thread clause of arm 3, the conductor mode check of arm 4 and
+    arm 5, runs only what :func:`_listed_bot_may` admits (``conductor_mode_only``
+    otherwise), and at arm 8 may also ``read`` on a turn no person sent that holds
+    nothing from outside (:func:`_no_person_wake`). Every other caller is
+    unaffected.
     """
     from kiro_crew import members as members_mod
     from kiro_crew.dashboard.guide_runs import GuideError
@@ -286,11 +360,14 @@ async def authorize_remote_dispatch(request: web.Request, verb: str) -> str:
         raise CrewCallError(exc.status, exc.code, exc.message) from None
     state: DashboardState = request.app["state"]
     slot = state.get_slot(slot_key)
+    listed = False
+    if slot is not None and getattr(slot, "mode", "") == members_mod.DM_SLOT_MODE:
+        listed = await asyncio.to_thread(listed_bot_caller, slot)
     if (
         slot is None
         or bool(getattr(slot, "_lineage_minted", False))
         or str(getattr(slot, "_created_by", "") or "")
-        or getattr(slot, "mode", "") == members_mod.DM_SLOT_MODE
+        or (getattr(slot, "mode", "") == members_mod.DM_SLOT_MODE and not listed)
     ):
         _audit(caller_key, verb, "denied", error="slot opened on another caller's behalf")
         raise CrewCallError(
@@ -307,16 +384,24 @@ async def authorize_remote_dispatch(request: web.Request, verb: str) -> str:
         )
     from kiro_crew import crew_mode
 
-    if not crew_mode.slot_is_crew_mode_root(slot):
+    if listed:
+        if not _listed_bot_may(verb, body):
+            _audit(caller_key, verb, "denied", error=CONDUCTOR_MODE_ONLY)
+            raise CrewCallError(
+                403, CONDUCTOR_MODE_ONLY, "a listed Bot cannot run this; a conductor chat can"
+            )
+    elif not crew_mode.slot_is_crew_mode_root(slot):
         # The predicate the conductor mode agent lock uses (``crew_mode_locked``).
         _audit(caller_key, verb, "denied", error=CONDUCTOR_MODE_ONLY)
         raise CrewCallError(
             403, CONDUCTOR_MODE_ONLY, "remote dispatch runs only from a conductor mode chat"
         )
-    try:
-        fenced = await asyncio.to_thread(private_memory_store_for_session, caller_key)
-    except (OSError, ValueError):
-        fenced = "unreadable"
+    fenced = ""
+    if not listed:  # a listed Bot's store is its own
+        try:
+            fenced = await asyncio.to_thread(private_memory_store_for_session, caller_key)
+        except (OSError, ValueError):
+            fenced = "unreadable"
     if fenced:
         _audit(caller_key, verb, "denied", error="private-memory session")
         raise CrewCallError(
@@ -339,7 +424,7 @@ async def authorize_remote_dispatch(request: web.Request, verb: str) -> str:
             "to a crew; only the conductor that owns the ledger can",
         )
     reason = owner_unverifiable_reason(slot)
-    if reason:
+    if reason and not (listed and verb == "read" and _no_person_wake(slot)):
         _audit(caller_key, verb, "denied", error=OWNER_UNVERIFIABLE)
         raise CrewCallError(
             403,
@@ -1236,7 +1321,7 @@ async def handle_crew_call(request: web.Request, verb: str, body: dict[str, Any]
     crew_ref = clean_crew_ref(body.get("crew"))
     slot, limit, since, name = "", 20, None, ""
     try:
-        caller = await authorize_remote_dispatch(request, verb)
+        caller = await authorize_remote_dispatch(request, verb, body)
         if verb == "create" and not has_crew(body):
             # Wave 5: a work item with no crew is placed by the hub (RFC §2b).
             from kiro_crew.dashboard.handlers import remote_placement

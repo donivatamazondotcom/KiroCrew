@@ -8799,6 +8799,7 @@
         "remote_dispatch_memory_gb": 5.0,
         "remote_dispatch_disk_gb": 5.0,
         "remote_dispatch_retire_minutes": 30.0,
+        "remote_dispatch_bots": [],
         "remote_dispatch_tags": []
       }
     },
@@ -8871,6 +8872,34 @@
       "hasChildren": false,
       "enumValues": null,
       "defaultValue": 30.0
+    },
+    {
+      "path": "work_ledger.remote_dispatch_bots",
+      "kind": "core",
+      "type": "array",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "Remote dispatch Bots",
+      "help": "Bot names whose own Bot thread may use crew= without being a conductor mode chat. Creates, sends, stops and closes still need a turn the owner sent; reads may also run on a wake no outside text opened or reached. Empty (the default) admits no Bot. Used only with remote_dispatch on; read on every call.",
+      "hasChildren": true,
+      "enumValues": null,
+      "defaultValue": []
+    },
+    {
+      "path": "work_ledger.remote_dispatch_bots.*",
+      "kind": "core",
+      "type": "string",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "*",
+      "help": "",
+      "hasChildren": false,
+      "enumValues": null,
+      "defaultValue": null
     },
     {
       "path": "work_ledger.remote_dispatch_tags",

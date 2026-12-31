@@ -450,6 +450,10 @@ def init_ladder_fields(self: _ChatSlot) -> None:
     # that reads the end of a Kiro Workflows run no mode answers for. Reset beside
     # `_turn_channel_narrowed`.
     self._turn_foreign_steered = False
+    # What `deny_override.opener_is_outside` said of the running turn's opener. Set at
+    # the turn's start, reset beside `_turn_foreign_steered`. True between turns, so an
+    # unset mark reads as outside.
+    self._turn_opener_outside = True
     # Whether the running turn's opener lets it follow the chat's mode: its own YOLO,
     # and its deny-rule refusals (`deny_override.turn_opens_in_chat_mode`); set at the
     # turn's start, cleared with `_turn_owner_sent` at every exit.
