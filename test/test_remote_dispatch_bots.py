@@ -135,6 +135,39 @@ def test_a_listed_bots_own_thread_may_create_send_read_stop_close(env):
         assert status == 200, (verb, body)
 
 
+@pytest.mark.parametrize("default_mode", ["persistent", "incognito", "temporary"])
+def test_a_listed_bots_create_opens_a_temporary_crew_session(env, default_mode):
+    # RFC 5.5/5.7: incognito still reads the crew's stored memory; only temporary
+    # reads none, so nothing from it reaches the Bot's private thread.
+    cfg = KiroCrewConfig.load()
+    cfg.dashboard.default_memory_mode = default_mode
+    cfg.save()
+    status, body = _create(env, title="probe", agent="helper-code")
+    assert status == 200, body
+    create, rename = env.peer.calls
+    assert (create["method"], create["path"]) == ("POST", "api/chat/slots")
+    assert create["body"]["memory_mode"] == "temporary"
+    assert body["memory_mode"] == "temporary"
+    # The rename is the session's first line, which keeps the mode across a crew restart.
+    assert (rename["method"], rename["path"]) == ("PATCH", "api/chat/slots/chat-77/title")
+
+
+def test_a_conductor_chats_create_keeps_the_default_memory_mode(env, monkeypatch):
+    from kiro_crew import crew_mode
+
+    cfg = KiroCrewConfig.load()
+    cfg.dashboard.default_memory_mode = "persistent"
+    cfg.save()
+    conductor = _busy(env.state.get_or_create_slot("chat-conductor", agent="default"))
+    _owner_turn(conductor)
+    monkeypatch.setattr(crew_mode, "slot_is_crew_mode_root", lambda slot: slot is conductor)
+    status, body = _call(env, "create", key=_key(conductor), crew="lab")
+    assert status == 200, body
+    (create,) = env.peer.calls
+    assert create["body"]["memory_mode"] == "persistent"
+    assert body["memory_mode"] == "persistent"
+
+
 def test_a_wake_turn_may_read_and_nothing_else(env):
     target = _dispatched(env)
     env.peer.reply("GET", "api/chat/slots/chat-77", 200, {"messages": []})
