@@ -886,9 +886,18 @@ async def _create(
                 "crew_dispatch_limit",
                 f"this session already holds {MAX_CREW_SLOTS_PER_CALLER} crew sessions; close one first",
             )
+    from kiro_crew import members as members_mod
     from kiro_crew.config.loader import KiroCrewConfig
 
-    memory_mode = (await asyncio.to_thread(KiroCrewConfig.load)).dashboard.default_memory_mode
+    caller_slot = state.get_slot(caller)
+    if getattr(caller_slot, "mode", "") == members_mod.DM_SLOT_MODE:
+        # A Bot's own thread passed the gate only as a listed Bot
+        # (``authorize_remote_dispatch`` refuses every other DM thread). Its crew
+        # session is temporary: incognito still reads the crew's stored memory, and
+        # replies land in the Bot's private thread (RFC 5.5, 5.7).
+        memory_mode = "temporary"
+    else:
+        memory_mode = (await asyncio.to_thread(KiroCrewConfig.load)).dashboard.default_memory_mode
     # `memory_mode` always rides the create (the window view's rule: it is the
     # person's privacy boundary). An omitted agent sends nothing, so the peer
     # applies its own default; this hub's "inherit the caller's agent" fallback
