@@ -152,6 +152,35 @@ def test_a_listed_bots_create_opens_a_temporary_crew_session(env, default_mode):
     assert (rename["method"], rename["path"]) == ("PATCH", "api/chat/slots/chat-77/title")
 
 
+def test_a_listed_bots_send_carries_temporary_so_a_restarted_crew_keeps_it(env):
+    # No title, so no rename: a crew that restarts drops the temporary slot, and the
+    # send that recreates it must name the mode (``chat_send`` honours it).
+    status, body = _create(env, agent="helper-code")
+    assert status == 200, body
+    assert [c["method"] for c in env.peer.calls] == ["POST"]
+    env.peer.calls.clear()
+    env.peer.reply("POST", "api/chat", 200, {})
+    status, sent = _verb(env, "send", body["target"])
+    assert status == 200, sent
+    (send,) = env.peer.calls
+    assert send["path"] == "api/chat" and send["body"]["memory_mode"] == "temporary"
+
+
+def test_a_create_whose_caller_slot_is_gone_fails_closed_to_temporary(env, monkeypatch):
+    # Admitted, then the caller's slot closes before ``_create`` reads it again.
+    real_authorize = crew.authorize_remote_dispatch
+
+    async def _then_gone(request, verb, body=None):
+        caller = await real_authorize(request, verb, body)
+        monkeypatch.setattr(env.state, "get_slot", lambda key: None)
+        return caller
+
+    monkeypatch.setattr(crew, "authorize_remote_dispatch", _then_gone)
+    status, body = _create(env, agent="helper-code")
+    assert status == 200, body
+    assert env.peer.calls[0]["body"]["memory_mode"] == "temporary"
+
+
 def test_a_conductor_chats_create_keeps_the_default_memory_mode(env, monkeypatch):
     from kiro_crew import crew_mode
 
@@ -166,6 +195,12 @@ def test_a_conductor_chats_create_keeps_the_default_memory_mode(env, monkeypatch
     (create,) = env.peer.calls
     assert create["body"]["memory_mode"] == "persistent"
     assert body["memory_mode"] == "persistent"
+    env.peer.calls.clear()
+    env.peer.reply("POST", "api/chat", 200, {})
+    status, sent = _call(env, "send", key=_key(conductor), crew="lab", target=body["target"], message="go")
+    assert status == 200, sent
+    (send,) = env.peer.calls
+    assert "memory_mode" not in send["body"]
 
 
 def test_a_wake_turn_may_read_and_nothing_else(env):
